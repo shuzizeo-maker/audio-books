@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     /* Critical baseline safeguards so layout stays crisp on every device */
     *, *::before, *::after { box-sizing: border-box; }
@@ -203,7 +204,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 id="headerTitle" class="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">有聲繪本圖書館</h1>
-            <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">v2.1.0</span>
+            <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">v2.2.0</span>
           </div>
           <p id="headerSub" class="text-[11px] sm:text-xs text-slate-500 truncate">點選書櫃繪本，或上傳任意 PDF 立即朗讀</p>
         </div>
@@ -453,10 +454,27 @@
                   class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">A-</button>
                 <button id="fontPlusBtn" type="button" title="放大字體"
                   class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">A+</button>
-                <button id="editTextBtn" type="button"
-                  class="ml-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer">
-                  編輯文字
+                <button id="ocrBtn" type="button" title="對純圖片 PDF 進行繁體中文 OCR 文字辨識"
+                  class="ml-1 px-2 py-1 rounded-lg theme-badge hover:opacity-90 text-[11px] font-semibold cursor-pointer flex items-center gap-1 transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2M4 17v2a1 1 0 001 1h2m10-16h2a1 1 0 011 1v2m0 10v2a1 1 0 01-1 1h-2M8 12h8"></path>
+                  </svg>
+                  <span id="ocrBtnLabel">OCR 辨識</span>
                 </button>
+                <button id="editTextBtn" type="button"
+                  class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer">
+                  編輯
+                </button>
+              </div>
+            </div>
+
+            <div id="ocrProgressWrap" class="hidden shrink-0 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-semibold text-sky-900">
+                <span id="ocrStatusText">準備啟動繁體中文 OCR...</span>
+                <span id="ocrPercentText" class="tabular-nums">0%</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-sky-200/70 overflow-hidden">
+                <div id="ocrProgressBar" class="h-full bg-sky-600 transition-all duration-150" style="width:0%"></div>
               </div>
             </div>
 
@@ -483,7 +501,7 @@
   <footer class="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 shrink-0 border-t border-slate-200/60 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500">
     <span>快捷鍵：鍵盤「← / →」翻頁、「空白鍵」朗讀／停止；手機與平板支援左右滑動。</span>
     <button id="footerAboutLink" type="button" class="hover:text-slate-900 hover:underline font-medium text-slate-600 cursor-pointer">
-      v2.1.0｜原創：萬城多學與 AI 協作｜CC BY-NC-SA 4.0｜教師說明與更新紀錄
+      v2.2.0｜原創：萬城多學與 AI 協作｜CC BY-NC-SA 4.0｜教師說明與更新紀錄
     </button>
   </footer>
 
@@ -499,7 +517,7 @@
           </div>
           <div>
             <h2 id="aboutModalTitle" class="text-base sm:text-lg font-bold text-slate-900">關於有聲繪本圖書館</h2>
-            <p class="text-[11px] text-slate-500">目前版本：v2.1.0（2026-12-28）</p>
+            <p class="text-[11px] text-slate-500">目前版本：v2.2.0（2026-12-28）</p>
           </div>
         </div>
         <button id="closeAboutBtn" type="button" aria-label="關閉說明視窗"
@@ -553,8 +571,12 @@
         <!-- 分頁 3：更新紀錄 -->
         <div id="tab-changelog" class="about-panel hidden space-y-2.5">
           <div class="p-3.5 rounded-2xl bg-sky-50 border border-sky-200">
-            <p class="font-bold text-slate-900">v2.1.0 <span class="text-xs font-normal text-slate-500">（2026-12-28）</span></p>
-            <p class="text-xs mt-1 text-slate-700">完整重建 HTML 結構與 CSS 樣式系統，修復 GitHub Pages 上因缺少標頭與 Tailwind 導致的破版、校徽過大與原始碼外露問題；新增搜尋列、拖曳上傳 PDF、頁碼滑桿、文字編輯器與四套主題即時切換。</p>
+            <p class="font-bold text-slate-900">v2.2.0 <span class="text-xs font-normal text-slate-500">（2026-12-28）</span></p>
+            <p class="text-xs mt-1 text-slate-700">內建瀏覽器端繁體中文 OCR 文字辨識（Tesseract.js），上傳純掃描圖片 PDF 時可一鍵自動辨識畫面文字並顯示辨識進度條，免上傳伺服器即可直接朗讀。</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white border border-slate-200">
+            <p class="font-bold text-slate-800">v2.1.0 <span class="text-xs font-normal text-slate-500">（2026-12-28）</span></p>
+            <p class="text-xs mt-1 text-slate-600">完整重建 HTML 結構與 CSS 樣式系統，修復 GitHub Pages 上因缺少標頭與 Tailwind 導致的破版、校徽過大與原始碼外露問題；新增搜尋列、拖曳上傳 PDF、頁碼滑桿、文字編輯器與四套主題即時切換。</p>
           </div>
           <div class="p-3.5 rounded-2xl bg-white border border-slate-200">
             <p class="font-bold text-slate-800">v2.0.0 <span class="text-xs font-normal text-slate-500">（2026-12-28）</span></p>
@@ -752,7 +774,10 @@
       autoPlay: false,
       isSpeaking: false,
       fontSize: 19,
-      renderTask: null
+      renderTask: null,
+      ocrWorker: null,
+      isOcrRunning: false,
+      ocrAttemptedPages: {}
     };
 
     // DOM 元素
@@ -798,6 +823,12 @@
     const zhuyinToggleBtn = document.getElementById("zhuyinToggleBtn");
     const fontMinusBtn = document.getElementById("fontMinusBtn");
     const fontPlusBtn = document.getElementById("fontPlusBtn");
+    const ocrBtn = document.getElementById("ocrBtn");
+    const ocrBtnLabel = document.getElementById("ocrBtnLabel");
+    const ocrProgressWrap = document.getElementById("ocrProgressWrap");
+    const ocrStatusText = document.getElementById("ocrStatusText");
+    const ocrPercentText = document.getElementById("ocrPercentText");
+    const ocrProgressBar = document.getElementById("ocrProgressBar");
     const editTextBtn = document.getElementById("editTextBtn");
     const storyTextDisplay = document.getElementById("storyTextDisplay");
     const storyTextEditor = document.getElementById("storyTextEditor");
@@ -917,6 +948,7 @@
       state.pdfDoc = null;
       state.pageNum = 1;
       state.pageTexts = {};
+      state.ocrAttemptedPages = {};
       applyTheme(book.theme);
       readerBookTitle.textContent = book.title;
       switchView("reader");
@@ -963,6 +995,7 @@
         const title = file.name.replace(/\.pdf$/i, "");
         state.currentBook = { id: "local-pdf", title, theme: "ocean", pages: [] };
         state.pageTexts = {};
+        state.ocrAttemptedPages = {};
         state.pageNum = 1;
         applyTheme("ocean");
         readerBookTitle.textContent = title;
@@ -1070,14 +1103,104 @@
 
     function updateStoryTextUI() {
       const txt = state.pageTexts[state.pageNum];
+      const hasPdf = Boolean(state.pdfDoc);
+      ocrBtn.classList.toggle("hidden", !hasPdf);
       storyTextDisplay.style.fontSize = `${state.fontSize}px`;
       storyTextDisplay.classList.toggle("font-zhuyin", state.zhuyinOn);
       if (txt && txt.trim().length > 0) {
         storyTextDisplay.textContent = txt;
         storyTextDisplay.classList.remove("text-slate-400");
-      } else {
-        storyTextDisplay.textContent = "此頁未偵測到內嵌文字（可能為掃描圖片 PDF）。\n\n您可以點擊上方「編輯文字」自行輸入本頁故事內容，儲存後即可使用語音朗讀功能。";
+      } else if (hasPdf) {
+        storyTextDisplay.textContent = "此頁未偵測到內嵌文字（可能為掃描圖片 PDF）。\n\n點擊上方「OCR 辨識」即可自動擷取畫面中的繁體中文文字並朗讀；您也可以點「編輯」手動微調。";
         storyTextDisplay.classList.add("text-slate-400");
+      } else {
+        storyTextDisplay.textContent = "此頁尚無文字內容。";
+        storyTextDisplay.classList.add("text-slate-400");
+      }
+    }
+
+    // 繁體中文 OCR 文字清理（移除中文字間多餘空白與雜訊）
+    function cleanOcrText(raw) {
+      return (raw || "")
+        .replace(/\r\n/g, "\n")
+        .replace(/([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])\s+([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])/g, "$1$2")
+        .replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, "$1$2")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }
+
+    function updateOcrProgress(status, ratio) {
+      const pct = Math.max(0, Math.min(100, Math.round((ratio || 0) * 100)));
+      ocrStatusText.textContent = status;
+      ocrPercentText.textContent = `${pct}%`;
+      ocrProgressBar.style.width = `${pct}%`;
+    }
+
+    // 瀏覽器端 Tesseract.js OCR（支援純圖片掃描 PDF）
+    async function runOcrOnCurrentPage(autoTriggered = false) {
+      if (!state.pdfDoc) {
+        showToast("請先上傳或開啟 PDF 繪本檔案");
+        return;
+      }
+      if (state.isOcrRunning) return;
+      if (!window.Tesseract) {
+        showToast("OCR 辨識元件尚未載入，請確認網路連線後再試");
+        return;
+      }
+
+      const targetPage = state.pageNum;
+      state.isOcrRunning = true;
+      state.ocrAttemptedPages[targetPage] = true;
+      ocrBtn.disabled = true;
+      ocrBtn.classList.add("opacity-60");
+      ocrBtnLabel.textContent = "辨識中...";
+      ocrProgressWrap.classList.remove("hidden");
+      updateOcrProgress("正在準備 OCR 引擎...", 0.05);
+
+      try {
+        if (!state.ocrWorker) {
+          state.ocrWorker = await Tesseract.createWorker("chi_tra", 1, {
+            logger: (m) => {
+              if (!state.isOcrRunning) return;
+              if (m.status === "loading tesseract core") {
+                updateOcrProgress("正在載入 OCR 核心...", 0.12 + (m.progress || 0) * 0.15);
+              } else if (m.status === "loading language traineddata") {
+                updateOcrProgress("首次載入繁中字庫（之後會自動快取）...", 0.25 + (m.progress || 0) * 0.35);
+              } else if (m.status === "initializing api") {
+                updateOcrProgress("初始化辨識引擎...", 0.62);
+              } else if (m.status === "recognizing text") {
+                updateOcrProgress("正在辨識頁面文字...", 0.65 + (m.progress || 0) * 0.35);
+              }
+            }
+          });
+        } else {
+          updateOcrProgress("正在辨識頁面文字...", 0.35);
+        }
+
+        const result = await state.ocrWorker.recognize(pdfCanvas);
+        const cleaned = cleanOcrText(result?.data?.text || "");
+        updateOcrProgress("辨識完成！", 1);
+
+        if (cleaned.length > 0) {
+          state.pageTexts[targetPage] = cleaned;
+          if (state.pageNum === targetPage) {
+            updateStoryTextUI();
+          }
+          showToast(`第 ${targetPage} 頁 OCR 辨識完成，可直接朗讀`);
+        } else if (!autoTriggered) {
+          showToast("此頁沒有辨識出明顯文字，可能為純插畫頁");
+        }
+      } catch (err) {
+        console.error(err);
+        showToast("OCR 辨識失敗，請稍後再試或手動輸入文字");
+      } finally {
+        state.isOcrRunning = false;
+        ocrBtn.disabled = false;
+        ocrBtn.classList.remove("opacity-60");
+        ocrBtnLabel.textContent = "OCR 辨識";
+        setTimeout(() => {
+          if (!state.isOcrRunning) ocrProgressWrap.classList.add("hidden");
+        }, 1200);
       }
     }
 
@@ -1308,6 +1431,7 @@
       storyTextDisplay.style.fontSize = `${state.fontSize}px`;
     });
 
+    ocrBtn.addEventListener("click", () => runOcrOnCurrentPage(false));
     editTextBtn.addEventListener("click", enterEditMode);
     cancelEditBtn.addEventListener("click", exitEditMode);
     saveEditBtn.addEventListener("click", () => {
