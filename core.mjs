@@ -83,7 +83,7 @@ export class ReaderGate{
  stopReading(){this.active=null;this.runEpoch++}
  advance(run){if(!this.isReading(run)||this.page>=this.total)return false;this.page++;this.pageEpoch++;return true}
 }
-export async function runReadingSequence({gate,run,auto=false,getText,speak,prepareNext,skipBlank=()=>false,endPage=()=>gate.total}){
+export async function runReadingSequence({gate,run,auto=false,getText,speak,playPage=async()=>null,prepareNext,skipBlank=()=>false,endPage=()=>gate.total}){
  while(gate.isReading(run)){
   const stamp=gate.pageStamp(),pg=gate.page;
   const value=await getText(pg,stamp);
@@ -91,7 +91,10 @@ export async function runReadingSequence({gate,run,auto=false,getText,speak,prep
   if(value?.review)return {kind:'ocr-review',page:pg,message:value.message||'辨識結果待老師核對。'};
   const text=stripForSpeech(typeof value==='object'&&value!==null?value.text:value);
   if(!text){if(auto&&skipBlank()){if(pg>=endPage()||!gate.advance(run))return {kind:'book-complete',page:gate.page};await prepareNext(gate.page);continue}return {kind:'blank',page:pg}}
-  for(const chunk of chunkSpeech(text,88)){
+  const override=await playPage(pg,run,stamp,value);
+  if(!gate.isReading(run)||!gate.isPage(stamp))return {kind:'cancelled'};
+  if(override!==null){if(!override?.ok)return {kind:'speech-error',message:override?.message||'音訊未完成',page:pg}}
+  else for(const chunk of chunkSpeech(text,88)){
     if(!gate.isReading(run)||!gate.isPage(stamp))return {kind:'cancelled'};
     const result=await speak(chunk,run);
     if(!gate.isReading(run)||!gate.isPage(stamp))return {kind:'cancelled'};
