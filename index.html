@@ -1,0 +1,153 @@
+<!-- ... existing code ... -->
+      <div class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center shadow-md overflow-hidden border border-white/80 shrink-0">
+        <!-- 學校校徽：請將校徽圖片命名為 school-logo.png 並與 index.html 放在同一資料夾 -->
+        <img src="./school-logo.png" alt="學校校徽" class="w-full h-full object-contain p-0.5"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+        <div class="hidden w-full h-full theme-btn-primary items-center justify-center text-white">
+          <svg viewBox="0 0 36 24" class="w-6 h-6 fill-current">
+            <path d="M2,12 C7,4 18,3 25,10 L33,5 L31,12 L33,19 L25,14 C18,21 7,20 2,12 Z" />
+            <circle cx="9" cy="10" r="1.8" fill="#fff" />
+          </svg>
+        </div>
+      </div>
+      <div>
+        <h1 id="headerTitle" class="text-lg sm:text-xl font-bold text-slate-800 tracking-wide leading-tight">有聲繪本圖書館</h1>
+        <p id="headerSub" class="text-xs text-slate-600">點選書櫃繪本，或上傳任意 PDF 立即朗讀</p>
+      </div>
+<!-- ... existing code ... -->
+      <button id="fullscreenBtn" title="切換全螢幕"
+        class="px-3 py-1.5 rounded-xl bg-white/80 hover:bg-white text-slate-700 text-xs sm:text-sm font-medium shadow-sm border border-white/60 transition cursor-pointer flex items-center gap-1">
+        <svg id="fsIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4m8 0h4v4m0 8v4h-4M8 20H4v-4"></path>
+        </svg>
+        <span id="fsLabel">全螢幕</span>
+      </button>
+      <button id="aboutBtn" title="版權、教師說明與更新紀錄"
+        class="px-3 py-1.5 rounded-xl bg-white/80 hover:bg-white text-slate-700 text-xs sm:text-sm font-medium shadow-sm border border-white/60 transition cursor-pointer flex items-center gap-1">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        <span>說明</span>
+      </button>
+    </div>
+  </header>
+<!-- ... existing code ... -->
+  <!-- 底部操作提示與版權說明 -->
+  <footer class="relative z-10 w-full max-w-6xl shrink-0 text-center mt-1.5 text-[11px] sm:text-xs text-slate-600/90 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+    <span>提示：鍵盤「← / →」翻頁、「空白鍵」朗讀；手機可左右滑動。</span>
+    <span class="hidden sm:inline text-slate-400">|</span>
+    <button id="footerAboutLink" class="hover:underline font-medium text-slate-700 cursor-pointer">
+      v2.0.0｜原創：萬城多學與 AI 協作｜CC BY-NC-SA 4.0｜教師說明與更新紀錄
+    </button>
+  </footer>
+
+  <!-- 版權、教師說明與更新紀錄視窗（Modal） -->
+  <div id="aboutModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="paper-texture w-full max-w-xl max-h-[85vh] rounded-3xl shadow-2xl border-4 border-white flex flex-col overflow-hidden">
+      <!-- Modal 標題列 -->
+      <div class="p-4 sm:p-5 bg-white/80 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <img src="./school-logo.png" alt="校徽" class="w-8 h-8 object-contain rounded-lg bg-white p-0.5 shadow-sm"
+            onerror="this.style.display='none';" />
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">關於有聲繪本圖書館</h2>
+            <p class="text-[11px] text-slate-500">目前版本：v2.0.0（2026-12-28）</p>
+          </div>
+        </div>
+        <button id="closeAboutBtn" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer transition">✕</button>
+      </div>
+
+      <!-- 分頁切換列 -->
+      <div class="px-4 pt-3 flex gap-2 bg-white/50 border-b border-slate-200/80">
+        <button data-tab="copyright" class="about-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-bold bg-white text-slate-800 border border-b-0 border-slate-200 cursor-pointer">版權與創用 CC</button>
+        <button data-tab="guide" class="about-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-800 cursor-pointer">教師使用說明</button>
+        <button data-tab="changelog" class="about-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-800 cursor-pointer">更新紀錄</button>
+      </div>
+
+      <!-- 分頁內容區 -->
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 text-xs sm:text-sm text-slate-700 leading-relaxed space-y-3">
+        <!-- 分頁 1：版權與創用 CC -->
+        <div id="tab-copyright" class="about-panel space-y-3">
+          <div class="p-3.5 rounded-2xl bg-white/90 border border-slate-200/80 space-y-1.5">
+            <p class="font-bold text-slate-800 text-sm">原創：萬城多學與 AI 協作</p>
+            <p>本網站程式架構、介面設計與互動朗讀系統由「萬城多學」團隊與 AI 共同協作開發，專為班級共讀、繪本教學與數位閱讀推廣使用。</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200/80 space-y-1.5">
+            <p class="font-bold text-amber-900">創用 CC 授權條款（CC BY-NC-SA 4.0）</p>
+            <p class="text-amber-900/90">本作品（網頁程式與介面）採用「<strong>姓名標示－非商業性－相同方式分享 4.0 國際</strong>」授權條款釋出。教育現場可自由使用、修改與分享，唯請保留原創標示並不得用於商業用途。</p>
+          </div>
+          <p class="text-[11px] text-slate-500">
+            ※ 提醒：館藏之各本繪本 PDF 圖片與故事文字，其著作權皆歸屬原出版社與作／繪者所有，本工具僅於教學端瀏覽器本機渲染播放，不作商業散播。
+          </p>
+        </div>
+
+        <!-- 分頁 2：教師使用說明 -->
+        <div id="tab-guide" class="about-panel hidden space-y-2.5">
+          <ul class="list-disc pl-5 space-y-2">
+            <li><strong>點選書櫃繪本：</strong>直接點擊首頁任一繪本卡片，即可自動套用該書專屬配色並開啟閱讀器。</li>
+            <li><strong>上傳自訂 PDF：</strong>點擊右上角「上傳 PDF」，可將任何繪本 PDF 轉為有聲書（若為純掃描圖片檔，仍可正常翻頁投影）。</li>
+            <li><strong>課堂全螢幕投影：</strong>點擊右上角「全螢幕」，畫面會自動鎖定在單一視窗高度內，老師上課不需上下拖拉捲軸。</li>
+            <li><strong>注音與朗讀控制：</strong>可切換「注音：開／關」、調整「語速：0.8x / 1.0x / 1.2x」，或開啟「自動連播」逐頁朗讀。</li>
+            <li><strong>快速鍵操作：</strong>電腦可使用鍵盤「←／→」翻頁、「空白鍵」朗讀／停止；平板與手機支援左右滑動翻頁。</li>
+            <li><strong>新增館藏至 GitHub：</strong>將新 PDF 放進 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs">books/</code> 資料夾，並在 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs">libraryBooks</code> 清單新增一筆資料與主題色（<code class="text-xs">ocean</code> / <code class="text-xs">forest</code> / <code class="text-xs">night</code> / <code class="text-xs">school</code>）。</li>
+          </ul>
+        </div>
+
+        <!-- 分頁 3：更新紀錄 -->
+        <div id="tab-changelog" class="about-panel hidden space-y-2.5">
+          <div class="p-3 rounded-2xl bg-white/90 border border-slate-200">
+            <p class="font-bold text-slate-800">v2.0.0 <span class="text-xs font-normal text-slate-500">（2026-12-28）</span></p>
+            <p class="text-xs mt-1">新增學校校徽、版權與創用 CC（CC BY-NC-SA 4.0）說明頁、教師使用指南、版本更新紀錄，並升級為多本館藏書櫃首頁與四大主題配色。</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-white/70 border border-slate-200">
+            <p class="font-bold text-slate-800">v1.2.0</p>
+            <p class="text-xs mt-1">升級為通用型 PDF 有聲繪本產生器，放大左側圖片區至 70%，並鎖定桌面版單頁視窗高度免捲動。</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-white/70 border border-slate-200">
+            <p class="font-bold text-slate-800">v1.1.0</p>
+            <p class="text-xs mt-1">新增標楷體注音字體切換、一鍵全螢幕功能，支援 Netlify / GitHub Pages 自動載入 PDF。</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-white/70 border border-slate-200">
+            <p class="font-bold text-slate-800">v1.0.0</p>
+            <p class="text-xs mt-1">初版上線：支援瀏覽器原檔 PDF 渲染與繁體中文語音朗讀。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+<!-- ... existing code ... -->
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const fsLabel = document.getElementById("fsLabel");
+    const fsIcon = document.getElementById("fsIcon");
+    const aboutBtn = document.getElementById("aboutBtn");
+    const footerAboutLink = document.getElementById("footerAboutLink");
+    const aboutModal = document.getElementById("aboutModal");
+    const closeAboutBtn = document.getElementById("closeAboutBtn");
+<!-- ... existing code ... -->
+    // 事件綁定
+    backToShelfBtn.addEventListener("click", () => switchView("shelf"));
+    function openAboutModal() {
+      aboutModal.classList.remove("hidden");
+    }
+    aboutBtn.addEventListener("click", openAboutModal);
+    footerAboutLink.addEventListener("click", openAboutModal);
+    closeAboutBtn.addEventListener("click", () => aboutModal.classList.add("hidden"));
+    aboutModal.addEventListener("click", (e) => {
+      if (e.target === aboutModal) aboutModal.classList.add("hidden");
+    });
+    document.querySelectorAll(".about-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.dataset.tab;
+        document.querySelectorAll(".about-tab").forEach((t) => {
+          const active = t.dataset.tab === target;
+          t.className = active
+            ? "about-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-bold bg-white text-slate-800 border border-b-0 border-slate-200 cursor-pointer"
+            : "about-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-800 cursor-pointer";
+        });
+        document.querySelectorAll(".about-panel").forEach((panel) => {
+          panel.classList.toggle("hidden", panel.id !== `tab-${target}`);
+        });
+      });
+    });
+    document.querySelectorAll(".cat-btn").forEach((btn) => {
+<!-- ... existing code ... -->
