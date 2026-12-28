@@ -1,5 +1,8 @@
 import * as pdfjs from './vendor/pdfjs/pdf.min.mjs';
 import {pinyin} from './vendor/pinyin/index.mjs';
+import {TeacherAPI} from './byok-client.mjs';
+import {setManualZhuyin,validZhuyin} from './zhuyin-edit.mjs';
+import {BYOK_CONFIG} from './byok-config.mjs';
 import {Converter as ConvertForPhonetics} from './vendor/vision/opencc-t2cn.mjs';
 const simplifyPhonetics=ConvertForPhonetics({from:'tw',to:'cn'});
 import {stripForSpeech,chunkSpeech,pinyinToZhuyin,prepareAnnotationText,extractTextItems,safeCatalogPath,safeCoverPath,validateCatalog,ReaderGate,runReadingSequence,assessOcr,validateTranscript,validateStoryRange,contextZhuyin} from './core.mjs';
@@ -216,6 +219,47 @@ $('pageEditor').addEventListener('input',()=>{const stamp=gate.pageStamp(),n=gat
 $('saveEdit').addEventListener('click',async()=>{if(!book||!pdf)return;const n=gate.page,text=$('pageEditor').value;pageTexts.set(n,{text,origin:'老師修正',manual:true});displayRecord(pageTexts.get(n));if(book.kind==='temp'){msg('editStatus','本次閱讀已更新；暫時繪本不跨工作階段保存。');return}try{await idb('put','edits',{id:editKey(n),text,approved:true,savedAt:Date.now()});msg('editStatus','已儲存在這台裝置。')}catch(e){msg('editStatus','已更新本次閱讀；本機儲存失敗。','warn')}});
 $('reloadText').addEventListener('click',async()=>{if(!pdf)return;if(pageTexts.get(gate.page)?.manual&&!confirm('恢復 PDF 擷取文字，取代本頁修正？原 PDF 不會變更。'))return;stopReading(false);const n=gate.page,stamp=gate.pageStamp();pageTexts.delete(n);try{await idb('delete','edits',editKey(n))}catch{}if(gate.isPage(stamp))await preparePage()});
 
+// Teacher-only correction dialog: stage each occurrence independently until explicit page save.
+let zhDraft='',zhIndex=-1,zhStamp=null,zhOriginal='';
+function zhCandidates(ch,current){
+ let list=[];try{list=pinyin(simplifyPhonetics(ch),{toneType:'num',type:'array',multiple:true,toneSandhi:false}).map(pinyinToZhuyin)}catch{}
+ return [...new Set([current,...list].filter(z=>z&&validZhuyin(z)))];
+}
+function zhContext(raw){
+ const a=prepareAnnotationText(raw),chars=Array.from(a.text),out=new Map();let ix=0,phonetic=a.text;
+ try{const t=simplifyPhonetics(a.text);if(Array.from(t).length===chars.length)phonetic=t}catch{}
+ try{for(const q of pinyin(phonetic,{toneType:'num',type:'all',nonZh:'consecutive'})){const n=Array.from(q.origin||'').length;const z=a.overrides.get(ix)||contextZhuyin(chars,ix)||(q.isZh?pinyinToZhuyin(q.pinyin):'');if(z)out.set(ix,z);ix+=n}}catch{}
+ return {chars,overrides:a.overrides,current:out};
+}
+function chooseZh(index){
+ zhIndex=index;const {chars,overrides,current}=zhContext(zhDraft),ch=chars[index];const z=current.get(index)||'';
+ document.querySelectorAll('#zhuyinTokens button').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.index)===index)));
+ $('zhuyinSelection').textContent='選擇「'+ch+'」・目前 '+(z||'未辨識')+(overrides.has(index)?'（已手動校正）':'（自動）');
+ $('zhuyinCustom').value=z||'';$('zhuyinOptions').replaceChildren();
+ for(const option of zhCandidates(ch,z)){const b=el('button','button secondary small',option);b.type='button';b.addEventListener('click',()=>applyZh(option));$('zhuyinOptions').append(b)}
+ $('zhuyinApply').disabled=false;$('zhuyinReset').disabled=!overrides.has(index);
+}
+function drawZh(){
+ const {chars,overrides,current}=zhContext(zhDraft),target=$('zhuyinTokens');target.replaceChildren();
+ chars.forEach((ch,index)=>{if(!/\p{Script=Han}/u.test(ch)){target.append(document.createTextNode(ch));return}const b=el('button','zhuyin-token'+(overrides.has(index)?' corrected':''));b.type='button';b.dataset.index=String(index);b.setAttribute('aria-pressed',String(index===zhIndex));b.setAttribute('aria-label',ch+' '+(current.get(index)||'未辨識')+'，第 '+(index+1)+' 個字');b.append(el('span','zhuyin-token-han',ch),el('small','zhuyin-token-reading',current.get(index)||'—'));b.addEventListener('click',()=>chooseZh(index));target.append(b)});
+ if(zhIndex>=0)chooseZh(zhIndex);
+}
+function applyZh(value){
+ if(!gate.isPage(zhStamp)||zhIndex<0)return;
+ try{zhDraft=setManualZhuyin(zhDraft,zhIndex,value);drawZh();$('zhuyinStatus').textContent='已套用校正，請核對並儲存本頁。'}catch{$('zhuyinStatus').textContent='請輸入有效注音，如 ㄩㄝˋ 或 ㄌㄜˋ。'}
+}
+$('openZhuyinEdit').addEventListener('click',()=>{
+ if(!pdf||batchBusy)return;
+ const raw=$('pageEditor').value;if(!/\p{Script=Han}/u.test(raw)){msg('editStatus','請先匯入、辨識或輸入本頁文字。','warn');$('teacherEdits').open=true;return}
+ stopReading(false);zhStamp=gate.pageStamp();zhDraft=zhOriginal=raw;zhIndex=-1;$('zhuyinSelection').textContent='請選擇一個中文字。';$('zhuyinOptions').replaceChildren();$('zhuyinCustom').value='';$('zhuyinStatus').textContent='';$('zhuyinApply').disabled=true;$('zhuyinReset').disabled=true;drawZh();showDialog('zhuyinDialog');
+});
+$('zhuyinApply').addEventListener('click',()=>applyZh($('zhuyinCustom').value.trim()));
+$('zhuyinReset').addEventListener('click',()=>applyZh(null));
+$('zhuyinSave').addEventListener('click',()=>{
+ if(!gate.isPage(zhStamp)||$('pageEditor').value!==zhOriginal){$('zhuyinStatus').textContent='本頁文字已變更，請關閉後重新開啟校正。';return}
+ $('pageEditor').value=zhDraft;closeDialog('zhuyinDialog');$('teacherEdits').open=true;$('saveEdit').click();
+});
+
 // OCR uses this website's locally bundled Tesseract worker, WASM and traineddata.
 function ocrModeConfig(mode){if(mode==='vertical')return {langs:['chi_tra_vert'],psm:'5'};if(mode==='english')return {langs:['eng'],psm:'3'};if(mode==='horizontal')return {langs:['chi_tra','eng'],psm:'3'};return {langs:['chi_tra'],psm:'3'}}
 function ocrMessage(event){const m=event.status||'',progress=Math.round((event.progress||0)*100);const labels={'loading tesseract core':'載入文字辨識引擎','initializing tesseract':'初始化辨識引擎','loading language traineddata':'載入語言模型','initializing api':'準備辨識','recognizing text':'辨識本頁文字'};return (labels[m]||'準備 OCR')+' '+progress+'%'}
@@ -376,4 +420,38 @@ async function startReading(auto){
 }
 $('readPageBtn').addEventListener('click',()=>startReading(false));$('autoPlayBtn').addEventListener('click',()=>startReading(true));$('stopBtn').addEventListener('click',()=>stopReading());$('pauseBtn').addEventListener('click',()=>{if(!ttsBusy||!synth)return;try{if(ttsPaused){synth.resume();ttsPaused=false;status('繼續朗讀第 '+gate.page+' 頁。')}else if(synth.speaking){synth.pause();ttsPaused=true;status('已暫停朗讀。')}else{status('正在準備文字，尚未開始語音。')}}catch{}updateControls()});
 window.addEventListener('pagehide',()=>{try{synth?.cancel();ocrWorker?.terminate()}catch{}});
+// Optional BYOK uses only the configured Worker URL; keys remain in one async request scope.
+const teacherAPI=new TeacherAPI(BYOK_CONFIG);let widgetId=null,challengeToken='',widgetLoad;
+function byokStatus(t,k=''){msg('byokStatus',t,k)}
+function clearByok(){teacherAPI.clear();$('byokKey').value='';challengeToken='';$('byokConsent').checked=false;try{if(widgetId!==null)window.turnstile?.reset(widgetId)}catch{}}
+async function prepareChallenge(){
+ if(!teacherAPI.ready)return;
+ if(!window.turnstile){widgetLoad??=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.onload=resolve;script.onerror=reject;document.head.append(script)});await widgetLoad}
+ if(widgetId!==null){window.turnstile.reset(widgetId);return}
+ widgetId=window.turnstile.render('#byokChallenge',{sitekey:BYOK_CONFIG.turnstileSiteKey,action:'teacher-ocr',callback:t=>{challengeToken=t},'expired-callback':()=>{challengeToken=''}});
+}
+$('openByok').addEventListener('click',async()=>{if(!pdf||batchBusy)return;clearByok();$('byokFrom').value=gate.page;$('byokTo').value=gate.page;$('byokFrom').max=pdf.numPages;$('byokTo').max=pdf.numPages;for(const id of ['byokKey','activateByok','runByok'])$(id).disabled=!teacherAPI.ready;$('byokSetupState').textContent=teacherAPI.ready?'請先完成安全驗證，再使用自己的 API 金鑰。':'此模式正在開發，安全後端尚未正式開通。請繼續使用 AI 朗讀稿匯入。';byokStatus('');showDialog('byokDialog');if(teacherAPI.ready)try{await prepareChallenge()}catch{byokStatus('安全驗證載入失敗。','warn')}});
+$('closeByok').addEventListener('click',()=>{clearByok();closeDialog('byokDialog')});
+$('byokDialog').addEventListener('close',clearByok);
+$('clearByok').addEventListener('click',()=>{clearByok();byokStatus('金鑰已清除，驗證已結束。')});
+$('activateByok').addEventListener('click',async()=>{if(!challengeToken){byokStatus('請先完成安全驗證。','warn');return}try{const t=challengeToken;challengeToken='';await teacherAPI.activate(t);byokStatus('安全驗證完成，15 分鐘內可辨識。')}catch(e){byokStatus(e.message,'warn');try{await prepareChallenge()}catch{}}});
+$('runByok').addEventListener('click',async()=>{
+ if(!pdf||batchBusy||!teacherAPI.ready)return;const from=Number($('byokFrom').value),to=Number($('byokTo').value),provider=$('byokProvider').value,model=$('byokModel').value.trim();let key=$('byokKey').value.trim();
+ if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<1||to>pdf.numPages||from>to||to-from>=20){byokStatus('請設定有效頁碼，每批最多 20 頁。','warn');return}
+ if(!$('byokConsent').checked||!model||!key){byokStatus('請填寫模型與金鑰，並同意影像外送及可能費用。','warn');return}
+ if(!confirm('最多 '+(to-from+1)+' 次 AI API 請求，可能產生費用。確定使用您自己的金鑰辨識？'))return;
+ $('byokKey').value='';stopReading(false);const doc=pdf,id=gate.book;batchBusy=true;$('runByok').disabled=true;let count=0;
+ try{for(let n=from;n<=to;n++){
+  if(pdf!==doc||gate.book!==id||!teacherAPI.session)break;
+  if(pageTexts.get(n)?.manual&&!pageTexts.get(n)?.review)continue;
+  if(book.kind!=='temp'){const old=await idb('get','edits',editKey(n));if(old&&old.approved!==false)continue;}
+  if(pdf!==doc||gate.book!==id)break;
+  byokStatus('正在辨識第 '+n+' 頁（'+count+' 頁完成）…');const page=await doc.getPage(n),canvas=await getOcrCanvas(page,'chinese');let image;try{image=canvas.toDataURL('image/jpeg',.85);if(image.length>2_900_000){const c=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(canvas.width,canvas.height));c.width=Math.floor(canvas.width*scale);c.height=Math.floor(canvas.height*scale);c.getContext('2d').drawImage(canvas,0,0,c.width,c.height);image=c.toDataURL('image/jpeg',.75);c.width=1;c.height=1}}finally{canvas.width=1;canvas.height=1}
+  if(pdf!==doc||gate.book!==id)break;const result=await teacherAPI.page({provider,model,apiKey:key,image,page:n,consent:true});
+  if(pdf!==doc||gate.book!==id||pageTexts.get(n)?.manual)continue;
+  const draft={text:result.text,origin:'多模態 AI 待核對',manual:false,review:true,message:result.uncertain?'AI 標示有不確定內容，請核對。':'多模態 AI 草稿已完成，核對並儲存後朗讀。'};pageTexts.set(n,draft);if(book.kind!=='temp')await idb('put','edits',{id:editKey(n),text:result.text,approved:false,savedAt:Date.now()});if(gate.page===n)displayRecord(draft);count++;
+ }byokStatus('完成 '+count+' 頁 AI 草稿，原有核對稿保留。')}catch(e){byokStatus('已完成 '+count+' 頁；'+e.message+' 沒有自動重試。','warn')}
+ finally{key='';batchBusy=false;$('runByok').disabled=!teacherAPI.ready;if(pdf===doc&&gate.book===id)$('teacherEdits').open=true}
+});
+
 renderShelf();loadShared();loadLocal();updateControls();
