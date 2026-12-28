@@ -83,12 +83,14 @@ export class ReaderGate{
  stopReading(){this.active=null;this.runEpoch++}
  advance(run){if(!this.isReading(run)||this.page>=this.total)return false;this.page++;this.pageEpoch++;return true}
 }
-export async function runReadingSequence({gate,run,auto=false,getText,speak,prepareNext,skipBlank=()=>false}){
+export async function runReadingSequence({gate,run,auto=false,getText,speak,prepareNext,skipBlank=()=>false,endPage=()=>gate.total}){
  while(gate.isReading(run)){
   const stamp=gate.pageStamp(),pg=gate.page;
-  const text=stripForSpeech(await getText(pg,stamp));
+  const value=await getText(pg,stamp);
   if(!gate.isReading(run)||!gate.isPage(stamp))return {kind:'cancelled'};
-  if(!text){if(auto&&skipBlank()){if(!gate.advance(run))return {kind:'book-complete',page:gate.page};await prepareNext(gate.page);continue}return {kind:'blank',page:pg}}
+  if(value?.review)return {kind:'ocr-review',page:pg,message:value.message||'辨識結果待老師核對。'};
+  const text=stripForSpeech(typeof value==='object'&&value!==null?value.text:value);
+  if(!text){if(auto&&skipBlank()){if(pg>=endPage()||!gate.advance(run))return {kind:'book-complete',page:gate.page};await prepareNext(gate.page);continue}return {kind:'blank',page:pg}}
   for(const chunk of chunkSpeech(text,88)){
     if(!gate.isReading(run)||!gate.isPage(stamp))return {kind:'cancelled'};
     const result=await speak(chunk,run);
@@ -96,8 +98,34 @@ export async function runReadingSequence({gate,run,auto=false,getText,speak,prep
     if(!result?.ok)return {kind:'speech-error',message:result?.message||'語音未完成',page:pg};
   }
   if(!auto)return {kind:'page-complete',page:pg};
-  if(!gate.advance(run))return {kind:'book-complete',page:pg};
+  if(pg>=endPage()||!gate.advance(run))return {kind:'book-complete',page:pg};
   await prepareNext(gate.page);
  }
  return {kind:'cancelled'};
+}
+
+export function assessOcr(value,confidence,mode='chinese',flags=false){
+ const text=String(value??'').trim(),clean=stripForSpeech(text),chars=Array.from(clean).filter(c=>!/\s/u.test(c));
+ const han=chars.filter(c=>/\p{Script=Han}/u.test(c)).length, abnormal=chars.filter(c=>/[#=<>~\^|{}\\�≈≥≤]/u.test(c)).length;
+ const latin=chars.filter(c=>/[a-zA-Z]/u.test(c)).length;
+ const review=!clean||!Number.isFinite(confidence)||confidence<80||flags||abnormal>0||(mode==='chinese'&&(han===0||latin>Math.max(2,han*.12)));
+ return {text,review,confidence,message:review?(!clean?'OCR 沒找到文字區域，不代表本頁沒有文字。請老師核對或手動輸入。':'OCR 可能漏字或誤辨，請老師核對並儲存修訂，再繼續朗讀。'):''};
+}
+export function validateTranscript(data,pdfSha,total){
+ if(data?.schema!=='jialan-transcript-v1'||typeof pdfSha!=='string'||!/^([a-f0-9]{64})$/i.test(pdfSha)||data.pdfSha256?.toLowerCase()!==pdfSha.toLowerCase())throw Error('朗讀稿與目前 PDF 不相符。');
+ if(!Number.isSafeInteger(total)||total<1||!Array.isArray(data.pages)||data.pages.length!==total)throw Error('朗讀稿頁數與 PDF 不相符。');
+ const seen=new Set(),out=[];for(const x of data.pages){if(!x||!Number.isSafeInteger(x.page)||x.page<1||x.page>total||seen.has(x.page)||typeof x.text!=='string'||x.text.length>30000)throw Error('朗讀稿有缺頁、重複頁或無效頁碼／文字。');seen.add(x.page);out.push({page:x.page,text:x.text,reviewed:x.reviewed===true});}return out.sort((a,b)=>a.page-b.page);
+}
+export function validateStoryRange(data,total){
+ if(!Number.isSafeInteger(total)||total<1)throw Error('故事頁數無效。');
+ const start=data?.storyStart??1,end=data?.storyEnd??total;
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<1||end>total||start>end)throw Error('故事起訖頁與 PDF 不相符。');
+ return {start,end};
+}
+
+export function contextZhuyin(chars,i){
+ const c=chars[i],prev=chars.slice(Math.max(0,i-6),i).join(''),next=chars.slice(i+1,i+5).join('');
+ if(c==='還'){if(/^(給|款|錢|回|書|掉)/u.test(next)||/歸$/u.test(prev))return 'ㄏㄨㄢˊ';if(/^(有|會|要|能|在|沒|是|可|放)/u.test(next))return 'ㄏㄞˊ'}
+ if(c==='地'&&/(小心翼翼|開心|飛快|迅速|安安穩穩|特別|特意|懊惱|慌張|出乎意料|抓狂|上氣不接下氣|結結巴巴|純真|專注|快樂|慢慢|輕輕|悄悄|大聲|認真|仔細|緊緊)$/u.test(prev))return '˙ㄉㄜ';
+ return '';
 }

@@ -18,3 +18,27 @@ body.reader-mode{background:#f4f5ec}.reader-top{display:flex;align-items:center;
 .zh-unit .annot .tone{right:-.15em;top:43%;font-size:.85em}
 @media(min-width:701px){.reader-view{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden;padding-top:10px}.reader-top{flex:0 0 auto}.reader-workspace{height:auto;min-height:0;flex:1 1 0}.text-panel{min-height:0;overflow:auto}.reading-text{flex:1 1 0;min-height:95px}.player-controls{flex:0 0 auto}}
 @media(min-width:701px) and (max-height:650px){.reader-top{min-height:52px;padding:5px 11px}.reader-heading h2{font-size:1.15rem}.reader-view{padding-top:5px;gap:6px}.reader-workspace{gap:7px}.player-controls{padding:7px 10px}.keyboard-tip{display:none}.text-panel{padding:10px}.reading-text{font-size:1.15rem}.page-stage{padding-top:10px;padding-bottom:20px}.player-main{gap:6px}}
+
+/* V3.1 picture-first layout: the original illustration is the primary teaching surface. */
+@media(min-width:1001px){
+ .reader-view{max-width:none;width:100%;padding-left:12px;padding-right:12px}
+ .reader-workspace{grid-template-columns:minmax(0,3.25fr) minmax(285px,1fr);gap:10px}
+ .page-stage{padding:9px 30px 20px}
+ .text-panel{padding:12px;gap:7px}
+ .reading-text{font-size:clamp(1.35rem,1.7vw,1.85rem);padding:10px;line-height:1.92}
+}
+@media(min-width:701px) and (max-width:1000px){
+ .reader-workspace{grid-template-columns:minmax(0,2.5fr) minmax(235px,1fr)}
+ .reader-tools{flex-wrap:wrap}
+ .page-stage{padding:8px 24px 16px}
+ .text-panel{padding:10px}
+ .reading-text{font-size:1.35rem;padding:9px}
+}
+@media(max-width:700px){
+ .reader-view{padding:0 4px 8px}
+ .page-stage{height:clamp(230px,67vw,490px);padding:4px 4px 16px}
+ .page-stage .side-turn{display:none}
+ .reader-view:fullscreen .page-stage,.reader-view.presentation .page-stage{padding:4px 4px 16px;flex:1 1 72%}
+ .reader-view:fullscreen .text-panel,.reader-view.presentation .text-panel{flex:0 1 24%;max-height:24%}
+}
+.reader-view.picture-only .reader-workspace{grid-template-columns:1fr}

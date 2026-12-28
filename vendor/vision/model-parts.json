@@ -1,0 +1,33 @@
+{
+  "ch_PP-OCRv5_det_mobile.onnx": {
+    "parts": [
+      "ch_PP-OCRv5_det_mobile.onnx.part00",
+      "ch_PP-OCRv5_det_mobile.onnx.part01"
+    ],
+    "size": 4819576,
+    "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+  },
+  "ch_PP-OCRv5_rec_mobile.onnx": {
+    "parts": [
+      "ch_PP-OCRv5_rec_mobile.onnx.part00",
+      "ch_PP-OCRv5_rec_mobile.onnx.part01",
+      "ch_PP-OCRv5_rec_mobile.onnx.part02",
+      "ch_PP-OCRv5_rec_mobile.onnx.part03",
+      "ch_PP-OCRv5_rec_mobile.onnx.part04",
+      "ch_PP-OCRv5_rec_mobile.onnx.part05"
+    ],
+    "size": 16631306,
+    "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+  },
+  "ort-wasm-simd-threaded.wasm": {
+    "parts": [
+      "ort-wasm-simd-threaded.wasm.part00",
+      "ort-wasm-simd-threaded.wasm.part01",
+      "ort-wasm-simd-threaded.wasm.part02",
+      "ort-wasm-simd-threaded.wasm.part03",
+      "ort-wasm-simd-threaded.wasm.part04"
+    ],
+    "size": 14848852,
+    "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+  }
+}

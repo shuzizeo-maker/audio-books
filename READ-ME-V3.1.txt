@@ -1,0 +1,11 @@
+V3.1.0（免費朗讀稿匯入模式；需驗收）
+使用本機 PaddleOCR PP-OCRv5 ONNX 文字區域定位與辨識、繁中轉換、固定繁中語音預設。
+老師可整本智慧辨識並儲存逐頁稿，或匯入視覺 AI 產出的 JSON 朗讀稿。掃描 OCR 草稿必須核對儲存才朗讀，避免漏字或亂碼自動朗讀，也不會被「略過無文字頁」誤跳過。
+JSON 格式：
+{"schema":"jialan-transcript-v1","pdfSha256":"原 PDF 的 64 位 SHA-256","title":"書名","pages":[{"page":1,"text":"本頁逐字正文，必要時用 樂[ㄩㄝˋ] 修正注音","reviewed":false}]}
+所有 PDF 實際頁碼須一對一出現；缺頁、重複頁、PDF 指紋不符會拒絕匯入。沒有文字的頁面也要列入（text 空白）；reviewed 表示已實際核對。匯入預設待核對，全部原稿標記已核對時仍由老師確認，已有修訂不會覆寫。
+本版本的首次智慧 OCR 需載入約 36MB 本機辨識模型與 WASM。沒有把老師上傳的 PDF 或頁面傳往任何外部 AI API。
+V3.1 尚未接入 Gemini API 或任何付費語音；Web Speech 語音仍取決於裝置。PaddleOCR 並不是 Gemini 的多模態理解模型，辨識正確率不能保證，特別是低解析度注音掃描檔。
+模型來源 PaddleOCR PP-OCRv5，RapidOCR 3.10.1 轉換版本（Apache-2.0），ONNX Runtime Web 1.31.1（MIT）、OpenCC JS 及字典（MIT/Apache-2.0）；相關授權見 vendor/vision/licenses。
+
+可在 AI 朗讀稿提供 storyStart、storyEnd（實際 PDF 頁碼），原 PDF 不會裁切。封面只讀書名，故事前扉頁可以留空；老師按「從故事開始」直接跳轉。

@@ -5,3 +5,8 @@ Tesseract.js-core 7.0.0 (Apache-2.0): https://github.com/naptha/tesseract.js-cor
 Tesseract language data: @tesseract.js-data/chi_tra, chi_tra_vert, eng v1.0.0; best_int data.
 Package metadata MIT, upstream tessdata_best Apache-2.0: https://github.com/tesseract-ocr/tessdata_best ; https://github.com/naptha/tessdata
 pinyin-pro 3.29.5 (MIT): https://github.com/zh-lx/pinyin-pro
+
+V3.1 test: PaddleOCR PP-OCRv5 detection and recognition ONNX mobile models
+converted/distributed by RapidOCR 3.10.1 (Apache-2.0); copyright respective
+PaddleOCR rights holders, not the site author. ONNX Runtime Web 1.31.1 (MIT).
+OpenCC-JS and dictionaries (MIT, Apache-2.0). See vision/licenses.

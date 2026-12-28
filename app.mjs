@@ -1,6 +1,8 @@
 import * as pdfjs from './vendor/pdfjs/pdf.min.mjs';
 import {pinyin} from './vendor/pinyin/index.mjs';
-import {stripForSpeech,chunkSpeech,pinyinToZhuyin,prepareAnnotationText,extractTextItems,safeCatalogPath,safeCoverPath,validateCatalog,ReaderGate,runReadingSequence} from './core.mjs';
+import {Converter as ConvertForPhonetics} from './vendor/vision/opencc-t2cn.mjs';
+const simplifyPhonetics=ConvertForPhonetics({from:'tw',to:'cn'});
+import {stripForSpeech,chunkSpeech,pinyinToZhuyin,prepareAnnotationText,extractTextItems,safeCatalogPath,safeCoverPath,validateCatalog,ReaderGate,runReadingSequence,assessOcr,validateTranscript,validateStoryRange,contextZhuyin} from './core.mjs';
 
 const $=id=>document.getElementById(id);
 const asset=path=>new URL(path,import.meta.url).href;
@@ -16,7 +18,7 @@ let shared=[],localBooks=[],filterKind='all',uploadFile=null,book=null,pdf=null,
 let pageTexts=new Map(),pendingPage=Promise.resolve(),visualEpoch=0,renderTask=null,resizeTimer=null,editTimer=null;
 let speechResolve=null,activeUtterance=null,ttsBusy=false,ttsPaused=false,autoMode=false,currentRun=null,voiceList=[];
 let ocrWorker=null,ocrWorkerMode='',ocrQueue=Promise.resolve(),ocrJobs=new Map(),ocrStamp=null;
-let catalogDraft=[];
+let catalogDraft=[],storyRange={start:1,end:1};
 const gate=new ReaderGate();
 const STORE='jialan-audio-books-v3';
 let dbPromise=null;
@@ -114,7 +116,7 @@ async function openBook(record){
  const myLoad=++loadEpoch;stopReading(false);visualEpoch++;if(renderTask){try{renderTask.cancel()}catch{}renderTask=null}
  if(loadingTask){try{await loadingTask.destroy()}catch{}loadingTask=null}
  if(myLoad!==loadEpoch)return;
- pdf=null;book=record;gate.newBook(0);pageTexts=new Map();ocrJobs=new Map();showReader(record);status('正在開啟 PDF…');$('pageBusy').hidden=false;$('pageBusyText').textContent='正在載入 PDF';setNavigationDisabled(true);
+ pdf=null;book=record;storyRange={start:1,end:1};gate.newBook(0);pageTexts=new Map();ocrJobs=new Map();showReader(record);status('正在開啟 PDF…');$('pageBusy').hidden=false;$('pageBusyText').textContent='正在載入 PDF';setNavigationDisabled(true);
  try{
   let source;if(record.blob){source={data:new Uint8Array(await record.blob.arrayBuffer())};}else if(record.kind==='demo'){source={url:asset(record.url)}}else{const path=safeCatalogPath(record.path);if(!path)throw Error('館藏路徑無效');source={url:asset('./'+path)}}
   if(myLoad!==loadEpoch)return;
@@ -122,7 +124,7 @@ async function openBook(record){
   task.onPassword=(callback,reason)=>{if(myLoad!==loadEpoch){try{task.destroy()}catch{}return}const password=prompt(reason===2?'密碼不正確，請重新輸入 PDF 密碼。':'這份 PDF 有密碼，請輸入密碼（僅在本機使用）。');if(password===null){task.destroy();return}callback(password)};
   task.onProgress=p=>{if(myLoad===loadEpoch&&p.total)status('PDF 載入 '+Math.round(p.loaded/p.total*100)+'%')};
   const result=await task.promise;if(myLoad!==loadEpoch){await task.destroy();return;}
-  pdf=result;gate.newBook(pdf.numPages);$('bookMeta').textContent=pdf.numPages+' 頁｜原始 PDF 版面';setNavigationDisabled(false);
+  pdf=result;gate.newBook(pdf.numPages);storyRange={start:1,end:pdf.numPages};if(record.kind!=='temp'){try{const meta=await idb('get','edits',editKey('story-range'));if(myLoad!==loadEpoch)return;if(meta)storyRange=validateStoryRange(meta,pdf.numPages)}catch{}}$('bookMeta').textContent=pdf.numPages+' 頁｜原始 PDF 版面';setNavigationDisabled(false);
   await preparePage();if(myLoad!==loadEpoch)return;
   if(record.saveRequested){
    try{const cover=await makeCover(pdf);const saved={id:record.id,title:record.title,category:record.category,theme:record.theme,blob:record.blob,cover,pages:pdf.numPages,added:record.added,description:'本機繪本',kind:'local'};
@@ -144,6 +146,7 @@ function updateControls(){
  for(const id of ['prevBtn','prevOverlay'])$(id).disabled=!available||pg<=1;
  for(const id of ['nextBtn','nextOverlay'])$(id).disabled=!available||pg>=total;
  for(const id of ['readPageBtn','autoPlayBtn','pageInput','ocrBtn','reloadText','saveEdit'])$(id).disabled=!available;
+ $('storyStartBtn').hidden=!available||storyRange.start===1;$('storyStartBtn').textContent='從故事開始（第 '+storyRange.start+' 頁）';
  $('pauseBtn').disabled=!ttsBusy;$('stopBtn').disabled=!ttsBusy;$('pauseBtn').textContent=ttsPaused?'繼續':'暫停';
  $('autoPlayBtn').setAttribute('aria-pressed',String(ttsBusy&&autoMode));$('autoPlayBtn').textContent=ttsBusy&&autoMode?'■ 停止自動朗讀':'⏵ 自動朗讀';
 }
@@ -168,16 +171,18 @@ async function preparePage(){
   if(!record){
    let edit=null;if(book?.kind!=='temp'){try{edit=await idb('get','edits',editKey(num))}catch{}}
    if(!gate.isPage(stamp)||pdf!==doc)return;
-   if(edit&&typeof edit.text==='string'){record={text:edit.text,origin:'老師修正',manual:true}}
-   else{let content;try{content=await page.getTextContent()}catch{}const text=extractTextItems(content?.items||[],num,page.view);record={text,origin:stripForSpeech(text)?'PDF 文字層':'掃描頁／待 OCR',manual:false}}
+   if(edit&&typeof edit.text==='string'){record=edit.approved===false?{text:edit.text,origin:'OCR 待核對',manual:false,review:true,message:'此頁為整本辨識草稿，請核對並儲存本頁後朗讀。'}:{text:edit.text,origin:'老師修正',manual:true}}
+   else{let content;try{content=await page.getTextContent()}catch{}const text=extractTextItems(content?.items||[],num,page.view);record=!stripForSpeech(text)&&num===1&&book?.kind!=='demo'?{text:book.title,origin:'封面書名（可修正）',manual:false}:{text,origin:stripForSpeech(text)?'PDF 文字層':'掃描頁／待文字稿',manual:false}}
    pageTexts.set(num,record);
   }
   if(!gate.isPage(stamp)||pdf!==doc)return;
   displayRecord(record);await visual;
-  if(gate.isPage(stamp)&&!ttsBusy)status(stripForSpeech(record.text)?'第 '+num+' 頁已就緒，可以朗讀。':'第 '+num+' 頁沒有可擷取文字。朗讀時將自動 OCR，或可手動輸入。');
+  if(gate.isPage(stamp)&&!ttsBusy)status(record.review?'OCR 草稿待老師核對；尚未允許朗讀。':stripForSpeech(record.text)?'第 '+num+' 頁已就緒，可以朗讀。':'第 '+num+' 頁為掃描圖像，尚無文字稿；請匯入 AI 朗讀稿或辨識。');
  }catch(e){if(gate.isPage(stamp)){status('此頁文字讀取失敗，仍可嘗試 OCR 或手動輸入。','warn');$('pageBusy').hidden=true;pageTexts.set(num,{text:'',origin:'待 OCR',manual:false});displayRecord(pageTexts.get(num));}}})();
  pendingPage=job;return job;
 }
+$('storyStartBtn').addEventListener('click',()=>goPage(storyRange.start));
+$('setStoryStart').addEventListener('click',async()=>{if(!pdf||batchBusy)return;storyRange={start:gate.page,end:Math.max(gate.page,storyRange.end)};updateControls();if(book.kind!=='temp')try{await idb('put','edits',{id:editKey('story-range'),storyStart:storyRange.start,storyEnd:storyRange.end})}catch{}msg('ocrStatus','已設定第 '+storyRange.start+' 頁為故事開始。')});
 function goPage(value){if(!pdf)return;const n=Math.min(gate.total,Math.max(1,Math.floor(Number(value))||1));if(n===gate.page){updateControls();return}stopReading(false);gate.setPage(n);preparePage()}
 for(const id of ['prevBtn','prevOverlay'])$(id).addEventListener('click',()=>goPage(gate.page-1));
 for(const id of ['nextBtn','nextOverlay'])$(id).addEventListener('click',()=>goPage(gate.page+1));
@@ -194,24 +199,25 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 // Text with optional Bopomofo. Manual notation 漢[ㄏㄢˋ] overrides one character.
 function renderReading(value){
  const target=$('readingText');target.replaceChildren();const raw=String(value||''),plain=stripForSpeech(raw);
- if(!plain){target.classList.add('empty');target.textContent='這頁沒有可朗讀的文字。可按朗讀自動辨識掃描頁，或展開教師校正手動輸入。';return}
+ if(!plain){target.classList.add('empty');target.textContent='本頁尚未建立文字稿。可匯入 AI 朗讀稿或展開教師辨識／校正。';return}
  target.classList.remove('empty');if(!$('zhuyinToggle').checked){target.textContent=plain;return}
- const {text,overrides}=prepareAnnotationText(raw);let index=0;
- let list;try{list=pinyin(text,{toneType:'num',type:'all',nonZh:'consecutive'})}catch{target.textContent=plain;return}
+ const {text,overrides}=prepareAnnotationText(raw);let index=0;const sourceChars=Array.from(text);let phoneticText=text;try{const v=simplifyPhonetics(text);if(Array.from(v).length===sourceChars.length)phoneticText=v}catch{}
+ let list;try{list=pinyin(phoneticText,{toneType:'num',type:'all',nonZh:'consecutive'})}catch{target.textContent=plain;return}
  const frag=document.createDocumentFragment();
- for(const item of list){const origin=item.origin||'';const count=Array.from(origin).length;const manual=overrides.get(index);index+=count;const z=manual||(item.isZh?pinyinToZhuyin(item.pinyin):'');if(!z||(!item.isZh&&!manual)){frag.append(document.createTextNode(origin));continue}
+ for(const item of list){const count=Array.from(item.origin||'').length;const origin=sourceChars.slice(index,index+count).join('');const manual=overrides.get(index)||contextZhuyin(sourceChars,index);index+=count;const z=manual||(item.isZh?pinyinToZhuyin(item.pinyin):'');if(!z||(!item.isZh&&!manual)){frag.append(document.createTextNode(origin));continue}
   const node=el('span','zh-unit'),han=el('span','han',origin),annot=el('span','annot');node.setAttribute('aria-label',origin+' '+z);const letters=Array.from(z);
   for(const ch of letters){if(ch==='˙')annot.append(el('span','neutral','˙'));else if(/[ˉˊˇˋ]/u.test(ch))annot.append(el('span','tone',ch));else annot.append(el('span','',ch))}node.append(han,annot);frag.append(node);
  }target.append(frag)
 }
-function displayRecord(record){if(!record)return;$('pageEditor').value=record.text||'';renderReading(record.text);$('textOrigin').textContent=record.origin||'本頁文字';$('textNote').textContent=record.origin?.includes('OCR')?'掃描文字由 OCR 自動辨識；請老師先核對再朗讀。':record.manual?'這是老師修正後的文字。PDF 原圖不受影響。':'注音為自動產生，請核對臺灣讀法與破音字。PDF 原圖保留。'}
-$('zhuyinToggle').addEventListener('change',()=>renderReading($('pageEditor').value));
-$('pageEditor').addEventListener('input',()=>{const stamp=gate.pageStamp(),n=gate.page;const text=$('pageEditor').value;pageTexts.set(n,{text,origin:'老師修正（未儲存）',manual:true});$('textOrigin').textContent='老師修正（未儲存）';clearTimeout(editTimer);editTimer=setTimeout(()=>{if(gate.isPage(stamp))renderReading(text)},100);msg('editStatus','尚未儲存')});
-$('saveEdit').addEventListener('click',async()=>{if(!book||!pdf)return;const n=gate.page,text=$('pageEditor').value;pageTexts.set(n,{text,origin:'老師修正',manual:true});displayRecord(pageTexts.get(n));if(book.kind==='temp'){msg('editStatus','本次閱讀已更新；暫時繪本不跨工作階段保存。');return}try{await idb('put','edits',{id:editKey(n),text,savedAt:Date.now()});msg('editStatus','已儲存在這台裝置。')}catch(e){msg('editStatus','已更新本次閱讀；本機儲存失敗。','warn')}});
+function renderRecord(record){if(record?.review){const t=$('readingText');t.replaceChildren(el('span','','本頁為 OCR 草稿，待教師核對後才能朗讀。'));t.classList.add('empty')}else renderReading(record?.text||'')}
+function displayRecord(record){if(!record)return;$('pageEditor').value=record.text||'';renderRecord(record);$('textOrigin').textContent=record.origin||'本頁文字';$('textNote').textContent=record.review?(record.message||'OCR 草稿需核對後才可朗讀。'):record.origin?.includes('OCR')?'掃描文字由 OCR 自動辨識；請老師先核對再朗讀。':record.manual?'這是老師修正後的文字。PDF 原圖不受影響。':'注音為自動產生，請核對臺灣讀法與破音字。PDF 原圖保留。'}
+$('zhuyinToggle').addEventListener('change',()=>renderRecord(pageTexts.get(gate.page)));
+$('pageEditor').addEventListener('input',()=>{const stamp=gate.pageStamp(),n=gate.page;const text=$('pageEditor').value;pageTexts.set(n,{text,origin:'老師修正（未儲存）',manual:true,review:true,message:'請先核對並儲存本頁。'});$('textOrigin').textContent='老師修正（未儲存）';clearTimeout(editTimer);editTimer=setTimeout(()=>{if(gate.isPage(stamp))renderRecord(pageTexts.get(n))},100);msg('editStatus','尚未儲存')});
+$('saveEdit').addEventListener('click',async()=>{if(!book||!pdf)return;const n=gate.page,text=$('pageEditor').value;pageTexts.set(n,{text,origin:'老師修正',manual:true});displayRecord(pageTexts.get(n));if(book.kind==='temp'){msg('editStatus','本次閱讀已更新；暫時繪本不跨工作階段保存。');return}try{await idb('put','edits',{id:editKey(n),text,approved:true,savedAt:Date.now()});msg('editStatus','已儲存在這台裝置。')}catch(e){msg('editStatus','已更新本次閱讀；本機儲存失敗。','warn')}});
 $('reloadText').addEventListener('click',async()=>{if(!pdf)return;if(pageTexts.get(gate.page)?.manual&&!confirm('恢復 PDF 擷取文字，取代本頁修正？原 PDF 不會變更。'))return;stopReading(false);const n=gate.page,stamp=gate.pageStamp();pageTexts.delete(n);try{await idb('delete','edits',editKey(n))}catch{}if(gate.isPage(stamp))await preparePage()});
 
 // OCR uses this website's locally bundled Tesseract worker, WASM and traineddata.
-function ocrModeConfig(mode){if(mode==='vertical')return {langs:['chi_tra_vert'],psm:'5'};if(mode==='english')return {langs:['eng'],psm:'3'};return {langs:['chi_tra','eng'],psm:'3'}}
+function ocrModeConfig(mode){if(mode==='vertical')return {langs:['chi_tra_vert'],psm:'5'};if(mode==='english')return {langs:['eng'],psm:'3'};if(mode==='horizontal')return {langs:['chi_tra','eng'],psm:'3'};return {langs:['chi_tra'],psm:'3'}}
 function ocrMessage(event){const m=event.status||'',progress=Math.round((event.progress||0)*100);const labels={'loading tesseract core':'載入文字辨識引擎','initializing tesseract':'初始化辨識引擎','loading language traineddata':'載入語言模型','initializing api':'準備辨識','recognizing text':'辨識本頁文字'};return (labels[m]||'準備 OCR')+' '+progress+'%'}
 let ocrLibPromise=null;
 function loadOcrLibrary(){if(window.Tesseract?.createWorker)return Promise.resolve();if(ocrLibPromise)return ocrLibPromise;ocrLibPromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=asset('./vendor/ocr/tesseract.min.js');script.onload=()=>window.Tesseract?.createWorker?resolve():reject(Error('OCR API unavailable'));script.onerror=()=>reject(Error('OCR library unavailable'));document.head.append(script)});ocrLibPromise.catch(()=>{ocrLibPromise=null});return ocrLibPromise}
@@ -223,32 +229,106 @@ async function getOcrWorker(mode){
  ocrWorker=await window.Tesseract.createWorker(c.langs,1,{workerPath:asset('./vendor/ocr/worker.min.js'),corePath:asset('./vendor/ocr/core/'),langPath:asset('./vendor/ocr/lang/'),workerBlobURL:false,legacyCore:false,legacyLang:false,logger:m=>{if(ocrStamp&&gate.isPage(ocrStamp))msg('ocrStatus',ocrMessage(m))},errorHandler:()=>{}});
  ocrWorkerMode=mode;return ocrWorker;
 }
+let visionModule;
+async function nativeScanCanvas(p){
+ try{
+  const op=await p.getOperatorList(),paint=op.fnArray.map((fn,i)=>fn===pdfjs.OPS.paintImageXObject?i:-1).filter(i=>i>=0);
+  if(paint.length!==1)return null;
+  const idx=paint[0],id=op.argsArray[idx]?.[0];if(!id)return null;
+  // Only use the native embedded image when the painting matrix covers the page.
+  let matrix=null;for(let j=idx-1;j>=0;j--){if(op.fnArray[j]===pdfjs.OPS.transform){matrix=op.argsArray[j];break}}
+  const vp=p.getViewport({scale:1});if(!matrix||Math.abs(matrix[0]*matrix[3]-matrix[1]*matrix[2])<vp.width*vp.height*.80)return null;
+  const obj=await Promise.race([new Promise(resolve=>p.objs.get(id,resolve)),new Promise(resolve=>setTimeout(()=>resolve(null),1600))]);
+  if(!obj||obj.width<700||obj.height<500)return null;
+  const c=document.createElement('canvas');c.width=obj.width;c.height=obj.height;const cx=c.getContext('2d',{alpha:false,willReadFrequently:true});
+  if(obj.bitmap){cx.drawImage(obj.bitmap,0,0);return c}
+  if(!obj.data)return null;const src=obj.data,rgba=new Uint8ClampedArray(obj.width*obj.height*4);
+  if(src.length===rgba.length)rgba.set(src);else if(src.length===obj.width*obj.height*3){for(let i=0,j=0;i<src.length;i+=3,j+=4){rgba[j]=src[i];rgba[j+1]=src[i+1];rgba[j+2]=src[i+2];rgba[j+3]=255}}else return null;
+  cx.putImageData(new ImageData(rgba,obj.width,obj.height),0,0);return c;
+ }catch{return null}
+}
+async function getOcrCanvas(p,mode){
+ if(mode==='chinese'||mode==='horizontal'){const n=await nativeScanCanvas(p);if(n)return n}
+ const base=p.getViewport({scale:1}),scale=Math.min(4,3000/Math.max(base.width,base.height)),vp=p.getViewport({scale});const c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);const cx=c.getContext('2d',{alpha:false,willReadFrequently:true});cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);await p.render({canvasContext:cx,viewport:vp}).promise;return c;
+}
+async function ocrCanvas(c,mode){
+ if(mode==='chinese'||mode==='horizontal'){try{visionModule??=import('./vision.mjs');const vision=await visionModule;return await vision.recognizeVision(c,mode==='chinese'?'chinese':'mixed')}catch(e){console.warn('Vision OCR fallback:',e);visionModule=null;}}
+ const worker=await getOcrWorker(mode);await worker.setParameters({tessedit_pageseg_mode:ocrModeConfig(mode).psm,preserve_interword_spaces:'1'});const r=await worker.recognize(c);return {text:r?.data?.text||'',confidence:r?.data?.confidence,review:true};
+}
 async function recognizePage(force=false){
  if(!pdf)return '';const doc=pdf,bookId=gate.book,n=gate.page,stamp=gate.pageStamp(),mode=$('ocrLang').value,key=bookId+':'+n+':'+mode;
  const existing=pageTexts.get(n);
- if(!force&&stripForSpeech(existing?.text))return existing.text;
+ if(!force&&existing?.review)return existing;if(!force&&stripForSpeech(existing?.text))return existing.text;
  if(ocrJobs.has(key))return ocrJobs.get(key);
  if(gate.isPage(stamp)){msg('ocrStatus','正在準備掃描文字辨識…');$('ocrBtn').disabled=true;status('第 '+n+' 頁：文字辨識中…')}
  const execute=async()=>{
   if(pdf!==doc||gate.book!==bookId)return '';
   let scratch;try{
-   ocrStamp=stamp;const p=await doc.getPage(n),base=p.getViewport({scale:1});
-   const scale=Math.min(3.2,2200/Math.max(base.width,base.height));const view=p.getViewport({scale});
-   scratch=document.createElement('canvas');scratch.width=Math.ceil(view.width);scratch.height=Math.ceil(view.height);let ctx=scratch.getContext('2d',{alpha:false,willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,scratch.width,scratch.height);await p.render({canvasContext:ctx,viewport:view}).promise;
+   ocrStamp=stamp;const p=await doc.getPage(n);scratch=await getOcrCanvas(p,mode);
    if(pdf!==doc||gate.book!==bookId)return '';
-   const worker=await getOcrWorker(mode);await worker.setParameters({tessedit_pageseg_mode:ocrModeConfig(mode).psm,preserve_interword_spaces:'1'});
-   const result=await worker.recognize(scratch);const text=String(result?.data?.text||'').trim();if(pdf!==doc||gate.book!==bookId)return '';
+   const result=await ocrCanvas(scratch,mode);const text=String(result?.text||'').trim();if(pdf!==doc||gate.book!==bookId)return '';
    // If teacher edited while OCR was running, preserve their newer correction.
    const latest=pageTexts.get(n);if(latest?.manual&&latest!==existing)return latest.text;
-   const resultRecord={text,origin:'OCR 文字辨識',manual:false};pageTexts.set(n,resultRecord);
-   if(gate.isPage(stamp)){displayRecord(resultRecord);msg('ocrStatus',text?'已完成辨識，請核對文字及注音。':'此頁未辨識到文字，可手動輸入或略過。');if(!ttsBusy)status(text?'本頁 OCR 已完成；可以朗讀。':'沒有可朗讀文字；可手動輸入。','warn')}
-   return text;
-  }catch(e){if(gate.isPage(stamp)){msg('ocrStatus','OCR 失敗。請重新辨識、切換直／橫排，或在下方輸入文字。','warn');status('掃描辨識未完成；可手動修正後再朗讀。','warn')}return ''}
+   const quality=assessOcr(text,result.confidence,mode==='chinese'?'chinese':'mixed',result.review);const resultRecord={...quality,review:true,message:quality.review?quality.message:'智慧辨識已完成，請核對並儲存本頁，再進行朗讀。',origin:'OCR 待核對',manual:false};pageTexts.set(n,resultRecord);
+   if(gate.isPage(stamp)){displayRecord(resultRecord);msg('ocrStatus',resultRecord.message,'warn');$('teacherEdits').open=true;if(!ttsBusy)status(resultRecord.message,'warn')}
+   return resultRecord;
+  }catch(e){if(gate.isPage(stamp)){msg('ocrStatus','OCR 失敗。請重新辨識、切換直／橫排，或在下方輸入文字。','warn');status('掃描辨識未完成；可手動修正後再朗讀。','warn')}return {review:true,text:'',message:'掃描辨識失敗，請核對或手動輸入。'}}
   finally{if(scratch){scratch.width=1;scratch.height=1}if(gate.isPage(stamp))$('ocrBtn').disabled=false;ocrStamp=null}
  };
  const promise=ocrQueue.then(execute,execute);ocrQueue=promise.catch(()=>{});ocrJobs.set(key,promise);try{return await promise}finally{ocrJobs.delete(key)}
 }
-$('ocrBtn').addEventListener('click',async()=>{if(!pdf)return;const current=pageTexts.get(gate.page);if(current?.manual&&!confirm('重新辨識將取代本頁修正，是否繼續？'))return;stopReading(false);$('teacherEdits').open=true;await recognizePage(true)});
+$('ocrBtn').addEventListener('click',async()=>{if(!pdf||batchBusy)return;const current=pageTexts.get(gate.page);if(current?.manual&&!confirm('重新辨識將取代本頁修正，是否繼續？'))return;stopReading(false);$('teacherEdits').open=true;await recognizePage(true)});
+let batchBusy=false;
+$('batchOcr').addEventListener('click',async()=>{
+ if(!pdf||batchBusy)return;stopReading(false);const doc=pdf,id=gate.book,mode=$('ocrLang').value,recordBook=book;batchBusy=true;$('batchOcr').disabled=true;
+ let count=0;try{for(let n=1;n<=doc.numPages;n++){
+  if(pdf!==doc||gate.book!==id)break;
+  const previous=pageTexts.get(n);if(previous?.manual&&!previous.review){count++;continue;}
+  let stored=null;if(recordBook?.kind!=='temp')try{stored=await idb('get','edits',editKey(n))}catch{}
+  if(stored&&stored.approved!==false){count++;continue} 
+  if(pdf!==doc||gate.book!==id)break;
+  msg('ocrStatus','整本辨識：'+n+' / '+doc.numPages+'（請保持頁面開啟）');
+  const page=await doc.getPage(n);let scratch;
+  try{
+   const tc=await page.getTextContent(),native=extractTextItems(tc?.items||[],n,page.view);let text=native;
+   if(n===1&&recordBook.kind!=='demo'&&!stripForSpeech(native)){text=recordBook.title}else if(!stripForSpeech(native)){scratch=await getOcrCanvas(page,mode);const r=await ocrCanvas(scratch,mode);text=String(r.text||'').trim()}
+   if(pdf!==doc||gate.book!==id)break;if(pageTexts.get(n)?.manual)continue;
+   const draft={text,origin:'OCR 待核對',manual:false,review:true,message:'整本辨識草稿，確認後按「核對並儲存本頁」才會朗讀。'};pageTexts.set(n,draft);
+   if(recordBook.kind!=='temp')try{await idb('put','edits',{id:editKey(n),text,approved:false,savedAt:Date.now()})}catch{}
+   if(gate.page===n)displayRecord(draft);count++;
+  }finally{if(scratch){scratch.width=1;scratch.height=1}}
+ }}catch(e){msg('ocrStatus','整本辨識遇到錯誤；已處理 '+count+' 頁，請重新嘗試。','warn')}finally{batchBusy=false;$('batchOcr').disabled=false;if(pdf===doc&&gate.book===id){msg('ocrStatus','已準備 '+count+' / '+doc.numPages+' 頁；逐頁核對並儲存。');$('teacherEdits').open=true;}}
+});
+async function pdfHash(doc){const buffer=await doc.getData();return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join('')}
+$('importTranscript').addEventListener('click',()=>{if(pdf&&!batchBusy)$('transcriptFile').click()});
+$('transcriptFile').addEventListener('change',async e=>{
+ const file=e.target.files?.[0];e.target.value='';if(!pdf||!file||batchBusy)return;if(file.size>8*1024*1024){msg('ocrStatus','朗讀稿檔案太大，無法安全讀取。','warn');return;}
+ try{await importTranscriptData(JSON.parse(await file.text()))}catch(err){msg('ocrStatus',err.message||'無法匯入朗讀稿。','warn')}
+});
+async function importTranscriptData(parsed,confirmReview=(msg)=>window.confirm(msg)){
+ if(!pdf||batchBusy)return;const doc=pdf,id=gate.book;stopReading(false);
+  const sha=await pdfHash(doc);if(pdf!==doc||gate.book!==id)return;
+  const pages=validateTranscript(parsed,sha,doc.numPages),range=validateStoryRange(parsed,doc.numPages);const approveReviewed=pages.some(x=>x.reviewed)&&confirmReview('朗讀稿含 AI 已逐頁視讀核對的頁面。是否確認將這些頁面直接設為可朗讀？取消則全部作為待核對草稿。');
+  let imported=0,skipped=0;
+  for(const x of pages){
+   if(pdf!==doc||gate.book!==id)break;
+   const previous=pageTexts.get(x.page);let stored=null;if(book?.kind!=='temp')try{stored=await idb('get','edits',editKey(x.page))}catch{}
+   if(pdf!==doc||gate.book!==id)break;
+   if(previous?.manual||stored&&stored.approved!==false){skipped++;continue;}
+   const approved=approveReviewed&&x.reviewed;const record={text:x.text,origin:approved?'老師核對朗讀稿':'AI 朗讀稿待核對',manual:approved,review:!approved,message:'AI 朗讀稿請核對並儲存本頁。'};
+   pageTexts.set(x.page,record);if(book.kind!=='temp')await idb('put','edits',{id:editKey(x.page),text:x.text,approved,savedAt:Date.now()});imported++;
+  }
+  if(pdf===doc&&gate.book===id){storyRange=range;updateControls();if(book.kind!=='temp')await idb('put','edits',{id:editKey('story-range'),storyStart:range.start,storyEnd:range.end});displayRecord(pageTexts.get(gate.page));msg('ocrStatus','已匯入 '+imported+' 頁，保留已核對 '+skipped+' 頁；'+(approveReviewed?'已核對標記頁可朗讀，其餘待核對。':'尚待核對。'));}
+}
+$('exportTranscript').addEventListener('click',async()=>{
+ if(!pdf||batchBusy)return;const doc=pdf,id=gate.book;try{const sha=await pdfHash(doc),pages=[];
+ for(let n=1;n<=doc.numPages;n++){
+  let r=pageTexts.get(n);if(!r&&book?.kind!=='temp')try{const e=await idb('get','edits',editKey(n));if(e)r={text:e.text,manual:e.approved!==false,review:e.approved===false}}catch{}
+  if(pdf!==doc||gate.book!==id)return;pages.push({page:n,text:r?.text||'',reviewed:r?.manual===true&&!r.review});
+ }
+ const data={schema:'jialan-transcript-v1',pdfSha256:sha,title:book.title,storyStart:storyRange.start,storyEnd:storyRange.end,pages},blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(book.title||'繪本')+'-朗讀稿.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);msg('ocrStatus','已匯出逐頁朗讀稿（含待核對標記）。');
+ }catch(e){msg('ocrStatus','匯出朗讀稿失敗。','warn')}
+});
 $('ocrLang').addEventListener('change',()=>{msg('ocrStatus','新辨識設定只會在下一次 OCR 使用。')});
 
 // Speech synthesis: run token + cancellation settlement prevents old onend events
@@ -264,14 +344,14 @@ function fillVoices(){
 }
 function scoreVoice(v){const lang=(v.lang||'').replace('_','-').toLowerCase();return (lang==='zh-tw'?100:lang==='zh-hk'?60:lang.startsWith('zh')?40:0)+(v.localService?10:0)}
 if(synth){fillVoices();synth.addEventListener?.('voiceschanged',fillVoices);}
-function chooseVoice(text){const chosen=voiceList.find(v=>v.voiceURI===$('speechVoice').value);if(chosen)return chosen;const hasHan=/\p{Script=Han}/u.test(text);const candidates=voiceList.filter(v=>hasHan?/^zh(-|_|$)|cmn/i.test(v.lang):/^en(-|_|$)/i.test(v.lang));return candidates.sort((a,b)=>scoreVoice(b)-scoreVoice(a))[0]||null}
+function chooseVoice(text){const chosen=voiceList.find(v=>v.voiceURI===$('speechVoice').value);if(chosen)return chosen;const english=$('ocrLang').value==='english';const candidates=voiceList.filter(v=>english?/^en(-|_|$)/i.test(v.lang):/^zh(-|_|$)|cmn/i.test(v.lang));return candidates.sort((a,b)=>scoreVoice(b)-scoreVoice(a))[0]||null}
 function resolveSpeech(result){const f=speechResolve;speechResolve=null;if(f)f(result)}
 function stopReading(notify=true){gate.stopReading();currentRun=null;ttsBusy=false;ttsPaused=false;autoMode=false;resolveSpeech({ok:false,cancelled:true});try{synth?.cancel()}catch{}updateControls();if(notify&&pdf)status('已停止朗讀。')}
 function speakChunk(text,run){
  return new Promise(resolve=>{
   if(!gate.isReading(run)){resolve({ok:false,cancelled:true});return}
   if(!synth||typeof SpeechSynthesisUtterance==='undefined'){resolve({ok:false,message:'此瀏覽器不支援語音朗讀，請使用 Chrome 或 Edge。'});return}
-  const utter=new SpeechSynthesisUtterance(text);activeUtterance=utter;const voice=chooseVoice(text);utter.lang=voice?.lang||(/\p{Script=Han}/u.test(text)?'zh-TW':'en-US');if(voice)utter.voice=voice;utter.rate=Number($('speechRate').value)||1;utter.pitch=1;utter.volume=1;
+  const utter=new SpeechSynthesisUtterance(text);activeUtterance=utter;const voice=chooseVoice(text);utter.lang=voice?.lang||($('ocrLang').value==='english'?'en-US':'zh-TW');if(voice)utter.voice=voice;utter.rate=Number($('speechRate').value)||1;utter.pitch=1;utter.volume=1;
   let settled=false,watchdog=null,started=false;const finish=result=>{if(settled)return;settled=true;clearInterval(watchdog);if(speechResolve===finish)speechResolve=null;if(activeUtterance===utter)activeUtterance=null;resolve(result)};let ticks=0;watchdog=setInterval(()=>{if(!gate.isReading(run)){finish({ok:false,cancelled:true});return}if(ttsPaused)return;ticks++;if((!started&&ticks>12)||(started&&ticks>Math.max(45,Array.from(text).length*1.4))){try{synth.cancel()}catch{}finish({ok:false,message:'語音播放未回應；請檢查裝置語音或再次朗讀。'})}},1000);
   speechResolve=finish;utter.onend=()=>finish({ok:true});utter.onerror=e=>finish({ok:false,message:e.error==='not-allowed'?'瀏覽器尚未允許播放；請再次點選朗讀。':['voice-unavailable','language-unavailable','synthesis-failed','synthesis-unavailable','audio-hardware'].includes(e.error)?'此裝置語音引擎目前不可用。請確認系統有繁體中文語音，或改用 Edge／Chrome 再試。':'語音播放未完成：'+(e.error||'未知錯誤')});
   utter.onstart=()=>{started=true;ticks=0;if(gate.isReading(run))status((autoMode?'自動朗讀':'朗讀中')+'：第 '+gate.page+' 頁')};
@@ -279,14 +359,15 @@ function speakChunk(text,run){
  });
 }
 async function startReading(auto){
- if(!pdf)return;if(ttsBusy&&auto&&autoMode){stopReading();return}stopReading(false);if(!synth){status('此瀏覽器不支援朗讀，請改用 Edge 或 Chrome。','warn');return}
+ if(!pdf||batchBusy){if(batchBusy)status('整本辨識正在準備草稿；完成後再朗讀。');return}if(ttsBusy&&auto&&autoMode){stopReading();return}stopReading(false);if(!synth){status('此瀏覽器不支援朗讀，請改用 Edge 或 Chrome。','warn');return}
  const run=gate.beginReading();currentRun=run;ttsBusy=true;ttsPaused=false;autoMode=auto;updateControls();
  try{
-  const outcome=await runReadingSequence({gate,run,auto,skipBlank:()=>$('skipBlank').checked,prepareNext:()=>preparePage(),
-    getText:async(n,stamp)=>{await pendingPage;if(!gate.isReading(run)||!gate.isPage(stamp))return '';const record=pageTexts.get(n);const clean=stripForSpeech(record?.text);if(clean||record?.manual)return record?.text||'';return await recognizePage(false);},
+  const outcome=await runReadingSequence({gate,run,auto,endPage:()=>storyRange.end,skipBlank:()=>$('skipBlank').checked||(gate.page>1&&gate.page<storyRange.start),prepareNext:()=>preparePage(),
+    getText:async(n,stamp)=>{await pendingPage;if(!gate.isReading(run)||!gate.isPage(stamp))return '';const record=pageTexts.get(n);if(record?.review)return record;const clean=stripForSpeech(record?.text);if(clean||record?.manual)return record?.text||'';return await recognizePage(false);},
     speak:(chunk,r)=>speakChunk(chunk,r)});
   if(!gate.isReading(run))return;
   if(outcome.kind==='blank')status('本頁沒有可朗讀文字。請手動輸入／辨識，或勾選略過無文字頁。','warn');
+  else if(outcome.kind==='ocr-review'){$('teacherEdits').open=true;status(outcome.message,'warn')}
   else if(outcome.kind==='speech-error')status(outcome.message,'warn');
   else if(outcome.kind==='page-complete')status('第 '+outcome.page+' 頁朗讀完成。');
   else if(outcome.kind==='book-complete')status('這本繪本已朗讀完畢！');
