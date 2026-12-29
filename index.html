@@ -5,13 +5,13 @@
  <meta name="theme-color" content="#174d43">
  <meta name="description" content="嘉蘭國小有聲繪本網：書目、PDF 原圖閱讀、注音、掃描文字辨識與有聲朗讀。">
  <title>臺東縣金峰鄉嘉蘭國小有聲繪本網</title>
- <link rel="icon" href="school-logo.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="zhuyin-edit.css"><link rel="stylesheet" href="audio-studio.css">
+ <link rel="icon" href="school-logo.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="zhuyin-edit.css"><link rel="stylesheet" href="audio-studio.css"><link rel="stylesheet" href="story-studio.css">
 </head>
 <body>
 <header id="siteHeader" class="site-header">
  <a class="school-brand" href="#home" id="brandHome"><img src="school-logo.png" width="48" height="48" alt="嘉蘭國小校徽"><span><span class="school-name">臺東縣金峰鄉嘉蘭國小</span><strong>有聲繪本網</strong></span></a>
  <nav class="site-nav" aria-label="網站導覽"><button type="button" id="navHome" class="nav-btn active">首頁</button><button type="button" id="navCatalog" class="nav-btn">書目</button><button type="button" id="navGuide" class="nav-btn">教師說明</button></nav>
- <div class="header-actions"><button id="openUpload" class="button primary" type="button"><span class="icon" aria-hidden="true">＋</span> 上傳 PDF</button></div>
+ <div class="header-actions"><button id="storyNav" type="button" class="button story-launch">✦ 創作繪本</button><button id="openUpload" class="button primary" type="button"><span class="icon" aria-hidden="true">＋</span> 上傳 PDF</button></div>
 </header>
 <main id="homeView">
  <section id="home" class="hero" aria-labelledby="hero-title">
@@ -31,6 +31,7 @@
   <article><span class="feature-icon f2" aria-hidden="true">♫</span><div><strong>安心聽故事</strong><p>逐頁朗讀、自動連播、語速調整</p></div></article>
   <article><span class="feature-icon f3" aria-hidden="true">ㄅ</span><div><strong>低年級注音陪讀</strong><p>可切換注音，老師可修正讀音</p></div></article>
  </section>
+ <section class="story-callout" aria-label="原創繪本工坊"><div class="story-callout-symbol">📖</div><div><small>NEW · 原創繪本工坊</small><h2>沒有 PDF，也能創作自己的故事</h2><p>用一個主題開始，讓孩子看見原創插畫、聽見自己的故事。教師核對後才加入本機書架。</p></div><button id="storyLaunch" type="button" class="button story-launch">✦ 開始創作</button></section>
  <section id="catalog" class="catalog section" aria-labelledby="catalog-title">
   <div class="section-title"><div><div class="eyebrow">THE BOOKSHELF</div><h2 id="catalog-title">故事書架</h2><p>選一本你喜歡的繪本，開始今天的閱讀冒險！</p></div><button class="button secondary" type="button" id="catalogUpload">＋ 加入我的繪本</button></div>
   <div class="catalog-toolbar">
@@ -79,7 +80,7 @@
   <div class="keyboard-tip">鍵盤 ← → 翻頁 · 空白鍵朗讀／停止 · Esc 離開全螢幕　｜　手機左右滑動翻頁</div>
  </div>
 </section>
-<footer id="siteFooter" class="site-footer"><div class="footer-brand"><img src="school-logo.png" alt="" width="32" height="32"><div><strong>臺東縣金峰鄉嘉蘭國小有聲繪本網</strong><span>陪孩子一起聽、看、讀。</span></div></div><div class="footer-right"><button id="footerAbout" class="text-button" type="button">版權・教師使用說明</button><span>v3.3.0 ｜ 原創：萬城多學與 AI 協作 ｜ CC BY-NC-SA 4.0</span></div></footer>
+<footer id="siteFooter" class="site-footer"><div class="footer-brand"><img src="school-logo.png" alt="" width="32" height="32"><div><strong>臺東縣金峰鄉嘉蘭國小有聲繪本網</strong><span>陪孩子一起聽、看、讀。</span></div></div><div class="footer-right"><button id="footerAbout" class="text-button" type="button">版權・教師使用說明</button><span>v4.0.0 ｜ 原創：萬城多學與 AI 協作 ｜ CC BY-NC-SA 4.0</span></div></footer>
 <dialog id="uploadDialog" class="modal"><form id="uploadForm" class="modal-form"><div class="modal-header"><div><div class="eyebrow">ADD A BOOK</div><h2>加入 PDF 繪本</h2><p>選擇文字型 PDF 或掃描型 PDF。</p></div><button type="button" class="close-btn" data-close="uploadDialog" aria-label="關閉上傳視窗">×</button></div>
  <label class="dropzone" id="dropzone" for="pdfFile"><span class="upload-icon">⇧</span><strong id="fileLabel">點選或拖曳 PDF 到這裡</strong><span>檔案不會傳到本網站的伺服器</span><input type="file" id="pdfFile" accept="application/pdf,.pdf"></label>
  <label for="uploadTitle">書名（選填）</label><input id="uploadTitle" type="text" maxlength="150" placeholder="預設採用檔名">
@@ -93,7 +94,7 @@
  <h3>3. 低年級注音</h3><p>「注音」開關顯示自動注音，PDF 內原有注音不會被移除。老師請確認辨識、破音字與臺灣讀法，可點選「ㄅ 校正多音字」，逐字選擇或輸入注音，再核對並儲存本頁。原漢字不變，注音不會被當成文字朗讀；裝置語音的破音字讀法可能仍不同。語音由裝置與瀏覽器提供，建議 Edge／Chrome 搭配繁體中文語音。網路語音可能由作業系統服務處理文字。</p>
  <h3>4. 本機與學校共用館藏</h3><p>上傳後可選擇存到本機書架，只保存在本瀏覽器裝置。共用書目需由管理者將有權分享的 PDF 放入 GitHub 的 books 資料夾，並更新 books/catalog.json；靜態 GitHub Pages 不會代替老師上傳或公開 PDF。</p>
  <h3>5. 原始著作及授權</h3><p>原創：萬城多學與 AI 協作。原網站標示 CC BY-NC-SA 4.0，保留原創標示及使用條款。第三方開放元件授權見 vendor/NOTICE.txt。繪本著作權屬其權利人，請尊重校內使用及公開分享權限。示範繪本為原創功能示範，非正式館藏。</p>
- <h3>更新紀錄 v3.3.0</h3><p>完整重建專業書目、全螢幕閱讀、掃描 OCR、本機書架、每書配色、低年級注音與朗讀控制。新增 AI 逐頁朗讀稿匯入及故事起訖頁，封面預設只讀書名。新增自備 API 智慧辨識、逐字校正注音、獨立朗讀用文字及逐頁核可音檔。AI 配音須使用教師自己的金鑰並試聽核可。</p></div></dialog>
+ <h3>更新紀錄 v4.0.0</h3><p>新增 AI 原創繪本工坊：主題、逐頁故事與插畫，教師逐頁核對；可匯入外部 AI 的故事 JSON 與圖片，或經安全驗證使用自備 Gemini API。原創書可下載配對 PDF 與朗讀 JSON，也可加入本機書架。不自動生成、扣額度或公開資料。</p><p>完整重建專業書目、全螢幕閱讀、掃描 OCR、本機書架、每書配色、低年級注音與朗讀控制。新增 AI 逐頁朗讀稿匯入及故事起訖頁，封面預設只讀書名。新增自備 API 智慧辨識、逐字校正注音、獨立朗讀用文字及逐頁核可音檔。AI 配音須使用教師自己的金鑰並試聽核可。</p></div></dialog>
 <dialog id="catalogDialog" class="modal"><div class="modal-header"><div><div class="eyebrow">CATALOG MANAGEMENT</div><h2>教師館藏管理</h2><p>建立共用書目資料，不直接更動 GitHub。</p></div><button type="button" class="close-btn" data-close="catalogDialog" aria-label="關閉館藏管理">×</button></div><div class="guide-content"><p>將有合法分享權限的 PDF 放入 <code>books/</code>，再下方輸入資料，產生完整新的 <code>catalog.json</code> 檔案，可下載或複製。</p>
  <form id="catalogForm"><label for="catalogTit">書名</label><input id="catalogTit" required maxlength="150" type="text"><label for="catalogPath">PDF 檔案名稱（如 小種子.pdf）</label><input id="catalogPath" required type="text" placeholder="小種子.pdf"><label for="catalogCover">封面圖片（選填，放在 books/，如 小種子.jpg）</label><input id="catalogCover" type="text" placeholder="小種子.jpg"><div class="form-row"><div><label for="catalogCat">分類</label><input id="catalogCat" type="text" maxlength="40" value="未分類"></div><div><label for="catalogTheme">主題色</label><select id="catalogTheme"><option value="forest">森林綠</option><option value="ocean">海洋藍</option><option value="sunny">暖陽橘</option><option value="night">星空紫</option><option value="school">花漾粉</option></select></div></div><button type="submit" class="button primary full">新增到編輯清單</button></form>
  <p id="catalogEditStatus" role="status"></p><textarea id="catalogOutput" rows="9" aria-label="館藏 JSON" spellcheck="false" readonly></textarea><div class="edit-actions"><button class="button secondary" type="button" id="copyCatalog">複製 JSON</button><button class="button primary" type="button" id="downloadCatalog">下載 catalog.json</button></div></div></dialog>
@@ -134,5 +135,40 @@
 <button type="button" id="generateAudio" class="button primary">生成本頁角色配音</button></div></details>
 <p id="audioStudioStatus" role="status" aria-live="polite"></p></div></dialog>
 
-<script type="module" src="app.mjs?v=3.3.0"></script>
+<dialog id="storyDialog" class="modal story-modal" aria-labelledby="storyTitle">
+ <div class="modal-header"><div><div class="eyebrow">ORIGINAL STORY STUDIO <span class="story-badge">V4.0</span></div><h2 id="storyTitle">AI 原創繪本工坊</h2><p>從一個主題，到一本孩子可以聽、可以看的繪本。</p></div><button class="close-btn" type="button" data-close="storyDialog" aria-label="關閉工坊">×</button></div>
+ <div class="story-content">
+ <ol class="story-steps"><li><span>01</span>主題</li><li><span>02</span>故事稿</li><li><span>03</span>逐頁插畫</li><li><span>04</span>教師核對</li><li><span>05</span>有聲繪本</li></ol>
+ <div class="story-grid">
+  <section class="story-box"><h3>01 ｜設定故事方向</h3><label for="studioTopic">故事主題／教育目標</label><textarea id="studioTopic" rows="3" maxlength="800" placeholder="例如：勇敢面對霸凌、互相尊重、排灣族文化（請教師核對在地知識）"></textarea>
+   <div class="form-row"><div><label for="studioGrade">適讀年級</label><select id="studioGrade"><option>低年級</option><option>中年級</option><option>高年級</option><option>幼兒</option></select></div><div><label for="studioCount">故事內頁（另加封面）</label><input id="studioCount" type="number" min="2" max="20" value="8"></div></div>
+   <label for="studioStyle">插畫風格</label><input id="studioStyle" maxlength="100" value="溫暖手繪水彩，童趣繪本">
+   <div class="story-flex"><button id="studioCopy" class="button secondary small" type="button">複製故事提示詞</button><button id="studioDemo" class="button secondary small" type="button">載入免費示範</button></div>
+   <details class="story-api"><summary>模式 B｜教師自備 Gemini API</summary>
+   <p id="studioAPIState">生成前請完成安全驗證、輸入教師自備金鑰並確認可能費用。</p><label for="studioTextModel">文字模型</label><input id="studioTextModel" value="gemini-3.8-flash"><label for="studioImageModel">插畫模型（1K）</label><select id="studioImageModel"><option value="gemini-3.1-flash-lite-image">Nano Banana 2 Lite（經濟型）</option><option value="gemini-nano-banana-2.1">Nano Banana 2.1（參考圖一致性）</option><option value="gemini-nano-banana-3">Nano Banana 3</option><option value="gemini-3-pro-image">Nano Banana Pro</option></select>
+   <label for="studioKey">老師自己的 API 金鑰（僅在本視窗暫存）</label><input id="studioKey" type="password" autocomplete="new-password" spellcheck="false"><a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">查看官方 API 價格（聊天訂閱不等於 API 額度）</a>
+   <div id="studioChallenge"></div><div class="story-flex"><button id="studioActivate" class="button secondary small" type="button">啟用安全驗證</button><button id="studioClear" class="button subtle small" type="button">清除金鑰</button></div>
+   <label class="story-review"><input id="studioConsent" type="checkbox"> 確認傳送主題／提示詞及選用的參考圖至 Google，可能計費，不含學生個資。</label>
+   <button id="studioGenerateStory" class="button primary" type="button">生成故事稿（1 次 API 請求）</button><p>插畫由老師逐頁選擇生成，不自動批量扣費或重試。</p></details>
+  </section>
+  <section class="story-box"><h3>02 ｜模式 A：外部 AI 故事稿</h3><p>把左側提示詞貼到你使用的 AI 聊天工具，將回覆的完整 JSON 貼回或匯入。也可以手動編寫、修改。無需 API Key，不會自動上傳資料。</p>
+   <label for="studioJSON">故事 JSON</label><textarea id="studioJSON" rows="11" spellcheck="false" placeholder='{"schema":"jialan-story-v1","title":"書名","characters":"角色設定","style":"水彩","pages":[...]} '></textarea>
+   <div class="story-flex"><button id="studioImport" class="button primary" type="button">載入故事稿</button><label class="button secondary small" for="studioJSONFile">匯入 JSON</label><input id="studioJSONFile" type="file" accept=".json,application/json" hidden></div><p>也能先載入免費示範，修改內容並換成你自己的插畫。</p>
+   <div id="studioSummary" class="story-small">尚未載入故事稿。</div>
+  </section>
+ </div>
+ <section id="studioEditor" class="story-box story-editor" hidden><h3>03–04 ｜逐頁插畫與核對</h3><p>先核對角色設定；封面只朗讀書名。可把每頁提示詞交給外部 AI 生圖，再匯入圖片；也可逐張呼叫自備 API。每次修改會撤回該頁核可。</p>
+  <div class="form-row"><div><label for="studioBookTitle">書名</label><input id="studioBookTitle" maxlength="100"></div><div><label for="studioBookStyle">整本插畫風格</label><input id="studioBookStyle" maxlength="100"></div></div>
+  <label for="studioCharacters">角色固定設定（外貌、服裝、顏色等）</label><textarea id="studioCharacters" rows="2" maxlength="1200"></textarea>
+  <div id="studioPageTabs" class="story-page-tabs" role="group" aria-label="選擇繪本頁"></div>
+  <div class="story-page-grid"><div><div id="studioPreview" class="story-preview">本頁尚無插畫</div><div class="story-flex"><label for="studioImageFile" class="button secondary small">選擇本頁插畫</label><input id="studioImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden><button id="studioCopyImage" type="button" class="button secondary small">複製本頁生圖提示詞</button></div>
+   <label class="story-review"><input id="studioUseReference" type="checkbox"> AI 生圖時以已核對封面為角色參考（將傳送該圖）</label><button type="button" id="studioGenerateImage" class="button primary small">生成本頁插畫（1 次 API 請求）</button></div>
+   <div><label for="studioPageText">本頁朗讀正文（封面＝書名）</label><textarea id="studioPageText" maxlength="350" rows="5"></textarea><label for="studioPagePrompt">本頁插畫描述</label><textarea id="studioPagePrompt" maxlength="1200" rows="5"></textarea><label class="story-review"><input id="studioApprove" type="checkbox"> 我已核對這頁文字、插畫與適齡內容。</label><small>完成後可在閱讀器調整注音、破音字、配音音色與獨立朗讀稿。</small></div>
+  </div>
+ </section>
+ </div>
+ <div class="story-footer"><p id="studioStatus" aria-live="polite" role="status">可先載入免費示範，試跑創作流程。</p><div class="story-flex"><button id="studioDownloadDraft" class="button secondary small" type="button" disabled>下載故事 JSON</button><button id="studioMakePDF" class="button secondary small" type="button" disabled>下載 PDF</button><button id="studioMakeTranscript" class="button secondary small" type="button" disabled>下載配對朗讀 JSON</button><button id="studioRead" class="button primary" type="button" disabled>加入本機書架並閱讀</button></div></div>
+</dialog>
+
+<script type="module" src="app.mjs?v=4.0.0"></script>
 </body></html>

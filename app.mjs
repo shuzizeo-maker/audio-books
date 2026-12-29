@@ -1,5 +1,7 @@
 import * as pdfjs from './vendor/pdfjs/pdf.min.mjs';
 import {pinyin} from './vendor/pinyin/index.mjs';
+import {originalPage} from './story-core.mjs';
+import {setupStoryStudio} from './story-studio.mjs';
 import {TeacherAPI} from './byok-client.mjs';
 import {setManualZhuyin,validZhuyin} from './zhuyin-edit.mjs';
 import {setupAudioStudio} from './audio-studio.mjs';
@@ -130,7 +132,7 @@ async function openBook(record){
   task.onPassword=(callback,reason)=>{if(myLoad!==loadEpoch){try{task.destroy()}catch{}return}const password=prompt(reason===2?'密碼不正確，請重新輸入 PDF 密碼。':'這份 PDF 有密碼，請輸入密碼（僅在本機使用）。');if(password===null){task.destroy();return}callback(password)};
   task.onProgress=p=>{if(myLoad===loadEpoch&&p.total)status('PDF 載入 '+Math.round(p.loaded/p.total*100)+'%')};
   const result=await task.promise;if(myLoad!==loadEpoch){await task.destroy();return;}
-  pdf=result;gate.newBook(pdf.numPages);storyRange={start:1,end:pdf.numPages};if(record.kind!=='temp'){try{const meta=await idb('get','edits',editKey('story-range'));if(myLoad!==loadEpoch)return;if(meta)storyRange=validateStoryRange(meta,pdf.numPages)}catch{}}$('bookMeta').textContent=pdf.numPages+' 頁｜原始 PDF 版面';setNavigationDisabled(false);
+  pdf=result;gate.newBook(pdf.numPages);storyRange=record.manuscript?validateStoryRange(record.manuscript,pdf.numPages):{start:1,end:pdf.numPages};if(record.kind!=='temp'){try{const meta=await idb('get','edits',editKey('story-range'));if(myLoad!==loadEpoch)return;if(meta)storyRange=validateStoryRange(meta,pdf.numPages)}catch{}}$('bookMeta').textContent=pdf.numPages+' 頁｜原始 PDF 版面';setNavigationDisabled(false);
   await preparePage();if(myLoad!==loadEpoch)return;
   if(record.saveRequested){
    try{const cover=await makeCover(pdf);const saved={id:record.id,title:record.title,category:record.category,theme:record.theme,blob:record.blob,cover,pages:pdf.numPages,added:record.added,description:'本機繪本',kind:'local'};
@@ -178,6 +180,7 @@ async function preparePage(){
    let edit=null;if(book?.kind!=='temp'){try{edit=await idb('get','edits',editKey(num))}catch{}}
    if(!gate.isPage(stamp)||pdf!==doc)return;
    if(edit&&typeof edit.text==='string'){record=edit.approved===false?{text:edit.text,origin:'OCR 待核對',manual:false,review:true,message:'此頁為整本辨識草稿，請核對並儲存本頁後朗讀。'}:{text:edit.text,origin:'老師修正',manual:true}}
+   else if(originalPage(book,num)){record=originalPage(book,num);}
    else{let content;try{content=await page.getTextContent()}catch{}const text=extractTextItems(content?.items||[],num,page.view);record=!stripForSpeech(text)&&num===1&&book?.kind!=='demo'?{text:book.title,origin:'封面書名（可修正）',manual:false}:{text,origin:stripForSpeech(text)?'PDF 文字層':'掃描頁／待文字稿',manual:false}}
    pageTexts.set(num,record);
   }
@@ -330,7 +333,7 @@ $('batchOcr').addEventListener('click',async()=>{
  if(!pdf||batchBusy)return;stopReading(false);const doc=pdf,id=gate.book,mode=$('ocrLang').value,recordBook=book;batchBusy=true;$('batchOcr').disabled=true;
  let count=0;try{for(let n=1;n<=doc.numPages;n++){
   if(pdf!==doc||gate.book!==id)break;
-  const previous=pageTexts.get(n);if(previous?.manual&&!previous.review){count++;continue;}
+  const previous=pageTexts.get(n);if(originalPage(recordBook,n)||previous?.manual&&!previous.review){count++;continue;}
   let stored=null;if(recordBook?.kind!=='temp')try{stored=await idb('get','edits',editKey(n))}catch{}
   if(stored&&stored.approved!==false){count++;continue} 
   if(pdf!==doc||gate.book!==id)break;
@@ -361,7 +364,7 @@ async function importTranscriptData(parsed,confirmReview=(msg)=>window.confirm(m
    if(pdf!==doc||gate.book!==id)break;
    const previous=pageTexts.get(x.page);let stored=null;if(book?.kind!=='temp')try{stored=await idb('get','edits',editKey(x.page))}catch{}
    if(pdf!==doc||gate.book!==id)break;
-   if(previous?.manual||stored&&stored.approved!==false){skipped++;continue;}
+   if(originalPage(book,x.page)||previous?.manual||stored&&stored.approved!==false){skipped++;continue;}
    const approved=approveReviewed&&x.reviewed;const record={text:x.text,origin:approved?'老師核對朗讀稿':'AI 朗讀稿待核對',manual:approved,review:!approved,message:'AI 朗讀稿請核對並儲存本頁。'};
    pageTexts.set(x.page,record);if(book.kind!=='temp')await idb('put','edits',{id:editKey(x.page),text:x.text,approved,savedAt:Date.now()});imported++;
   }
@@ -371,7 +374,7 @@ $('exportTranscript').addEventListener('click',async()=>{
  if(!pdf||batchBusy)return;const doc=pdf,id=gate.book;try{const sha=await pdfHash(doc),pages=[];
  for(let n=1;n<=doc.numPages;n++){
   let r=pageTexts.get(n);if(!r&&book?.kind!=='temp')try{const e=await idb('get','edits',editKey(n));if(e)r={text:e.text,manual:e.approved!==false,review:e.approved===false}}catch{}
-  if(pdf!==doc||gate.book!==id)return;pages.push({page:n,text:r?.text||'',reviewed:r?.manual===true&&!r.review});
+  if(!r)r=originalPage(book,n);if(pdf!==doc||gate.book!==id)return;pages.push({page:n,text:r?.text||'',reviewed:r?.manual===true&&!r.review});
  }
  const data={schema:'jialan-transcript-v1',pdfSha256:sha,title:book.title,storyStart:storyRange.start,storyEnd:storyRange.end,pages},blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(book.title||'繪本')+'-朗讀稿.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);msg('ocrStatus','已匯出逐頁朗讀稿（含待核對標記）。');
  }catch(e){msg('ocrStatus','匯出朗讀稿失敗。','warn')}
@@ -447,7 +450,7 @@ $('runByok').addEventListener('click',async()=>{
  $('byokKey').value='';stopReading(false);const doc=pdf,id=gate.book;batchBusy=true;$('runByok').disabled=true;let count=0;
  try{for(let n=from;n<=to;n++){
   if(pdf!==doc||gate.book!==id||!teacherAPI.session)break;
-  if(pageTexts.get(n)?.manual&&!pageTexts.get(n)?.review)continue;
+  if(originalPage(book,n)||pageTexts.get(n)?.manual&&!pageTexts.get(n)?.review)continue;
   if(book.kind!=='temp'){const old=await idb('get','edits',editKey(n));if(old&&old.approved!==false)continue;}
   if(pdf!==doc||gate.book!==id)break;
   byokStatus('正在辨識第 '+n+' 頁（'+count+' 頁完成）…');const page=await doc.getPage(n),canvas=await getOcrCanvas(page,'chinese');let image;try{image=canvas.toDataURL('image/jpeg',.85);if(image.length>2_900_000){const c=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(canvas.width,canvas.height));c.width=Math.floor(canvas.width*scale);c.height=Math.floor(canvas.height*scale);c.getContext('2d').drawImage(canvas,0,0,c.width,c.height);image=c.toDataURL('image/jpeg',.75);c.width=1;c.height=1}}finally{canvas.width=1;canvas.height=1}
@@ -475,4 +478,8 @@ async function refreshAudioBadge(){try{const c=await getAudioContext();if(!isAud
 const ttsAPI=new TeacherAPI(BYOK_CONFIG);
 audioStudio=setupAudioStudio({getContext:getAudioContext,isCurrent:isAudioContext,read:readAudio,write:writeAudio,remove:removeAudio,stopMain:()=>stopReading(false),speakNative:speakChunk,api:ttsAPI,turnstileSiteKey:BYOK_CONFIG.turnstileSiteKey,report:(t,k)=>{status(t,k);refreshAudioBadge()}});
 
+setupStoryStudio({config:BYOK_CONFIG,open:showDialog,save:async b=>{
+ const record={id:crypto.randomUUID(),title:b.story.title,category:'原創繪本',theme:themeFor(b.story.title),kind:'local',blob:b.blob,cover:b.cover,pages:b.story.pages.length,added:Date.now(),description:'教師核對原創繪本',manuscript:b.transcript};
+ await idb('put','books',record);await loadLocal();closeDialog('storyDialog');await openBook(record);
+}});
 renderShelf();loadShared();loadLocal();updateControls();

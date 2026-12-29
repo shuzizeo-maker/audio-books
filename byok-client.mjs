@@ -21,4 +21,13 @@ export class TeacherAPI {
   if(r.headers.get('Content-Type')!=='audio/wav')throw Error('配音格式錯誤。');
   const b=await r.arrayBuffer();if(b.byteLength<44||b.byteLength>2_000_000)throw Error('配音大小不正確。');return b;
  }
+ get storyReady(){return this.ready&&this.config.storyEnabled===true}
+ async create({apiKey,consent,...body}){
+  if(!this.storyReady||!this.session||Date.now()>=this.session.expires)throw Error('AI 原創生成尚未開通或未完成安全驗證。');
+  if(consent!==true||typeof apiKey!=='string'||apiKey.length<20)throw Error('請確認資料外送與費用，並輸入有效 API 金鑰。');
+  const r=await this.fetch(this.config.endpoint+'/v1/create',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.session.token,'X-Provider-Key':apiKey},body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(135000)});
+  if(!r.ok){const t=await r.json().catch(()=>({}));throw Error(t.error||'此次生成失敗，不會自動重試。')}
+  return r.json();
+ }
+
 }
