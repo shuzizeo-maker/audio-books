@@ -161,7 +161,7 @@ async function openBook(record){
  const myLoad=++loadEpoch;stopReading(false);visualEpoch++;if(renderTask){try{renderTask.cancel()}catch{}renderTask=null}
  if(loadingTask){try{await loadingTask.destroy()}catch{}loadingTask=null}
  if(myLoad!==loadEpoch)return;
- pdf=null;book=record;storyRange={start:1,end:1};gate.newBook(0);tempAudio.clear();pageTexts=new Map();ocrJobs=new Map();showReader(record);status('正在開啟 PDF…');$('pageBusy').hidden=false;$('pageBusyText').textContent='正在載入 PDF';setNavigationDisabled(true);
+ pdf=null;book=record;storyRange={start:1,end:1};gate.newBook(0);tempAudio.clear();pageTexts=new Map();ocrJobs=new Map();showReader(record);setBookURL(record);status('正在開啟 PDF…');$('pageBusy').hidden=false;$('pageBusyText').textContent='正在載入 PDF';setNavigationDisabled(true);
  try{
   let source;if(record.blob){source={data:new Uint8Array(await record.blob.arrayBuffer())};}else if(record.kind==='demo'){source={url:asset(record.url)}}else{const path=safeCatalogPath(record.path);if(!path)throw Error('館藏路徑無效');source={url:asset('./'+path)}}
   if(myLoad!==loadEpoch)return;
@@ -179,10 +179,19 @@ async function openBook(record){
  }catch(e){if(myLoad!==loadEpoch)return;pdf=null;$('pageBusy').hidden=true;setNavigationDisabled(true);status('PDF 無法開啟：請確認檔案未損壞，或密碼正確。','warn');$('readingText').classList.add('empty');$('readingText').textContent='無法載入 PDF。可返回書目後重新選擇檔案。';$('bookMeta').textContent='開啟失敗';}
 }
 function closeReader(){
- if($('readerView').hidden)return;loadEpoch++;stopReading(false);visualEpoch++;if(renderTask){try{renderTask.cancel()}catch{}renderTask=null}if(loadingTask){const task=loadingTask;loadingTask=null;task.destroy().catch(()=>{})}pdf=null;book=null;gate.newBook(0);$('readerView').hidden=true;
+ if($('readerView').hidden)return;loadEpoch++;stopReading(false);visualEpoch++;if(renderTask){try{renderTask.cancel()}catch{}renderTask=null}if(loadingTask){const task=loadingTask;loadingTask=null;task.destroy().catch(()=>{})}pdf=null;book=null;gate.newBook(0);$('readerView').hidden=true;setBookURL(null);
  if(document.fullscreenElement=== $('readerView'))document.exitFullscreen?.().catch(()=>{});$('readerView').classList.remove('presentation');$('readerFullscreen').textContent='⛶ 全螢幕';document.body.style.overflow='';
 }
 $('backToShelf').addEventListener('click',()=>{showHome(false);gotoCatalog()});
+// ---- 直接開書連結：?book=書目編號；從「班級閱讀成果牆」過來時另帶 &wall=成果牆網址 ----
+function setBookURL(record){try{const u=new URL(location.href);if(record&&(record.kind==='shared'||record.kind==='demo'))u.searchParams.set('book',record.id);else u.searchParams.delete('book');history.replaceState(null,'',u)}catch{}}
+const wallURL=(()=>{try{const u=new URL(new URLSearchParams(location.search).get('wall')||'');return u.protocol==='https:'&&u.hostname.endsWith('.pages.dev')?u.href:''}catch{return ''}})();
+if(wallURL){const b=$('backToWall');b.hidden=false;b.addEventListener('click',()=>{stopReading(false);window.close();setTimeout(()=>{location.href=wallURL},400)})}
+async function openFromLink(){
+ const id=new URLSearchParams(location.search).get('book');if(!id)return;
+ const record=[...shared,...demos].find(b=>b.id===id);
+ if(record)await openBook(record);else msg('catalogNotice','找不到連結指定的繪本，可能已經下架或改名，請從下方書架選書。','warn');
+}
 function setNavigationDisabled(disabled){for(const id of ['pageInput','prevBtn','nextBtn','prevOverlay','nextOverlay','readPageBtn','autoPlayBtn','ocrBtn','reloadText','saveEdit'])$(id).disabled=disabled;updateControls()}
 function updateControls(){
  const total=gate.total||0,pg=gate.page||1,available=!!pdf&&total>0;
@@ -583,4 +592,4 @@ setupStoryStudio({config:BYOK_CONFIG,open:showDialog,save:async b=>{
  const record={id:crypto.randomUUID(),title:b.story.title,category:'原創繪本',theme:themeFor(b.story.title),kind:'local',blob:b.blob,cover:b.cover,pages:b.story.pages.length,added:Date.now(),description:'教師核對原創繪本',manuscript:b.transcript};
  await idb('put','books',record);await loadLocal();closeDialog('storyDialog');await openBook(record);
 }});
-renderShelf();loadShared();loadLocal();updateControls();
+renderShelf();loadShared().then(openFromLink);loadLocal();updateControls();
