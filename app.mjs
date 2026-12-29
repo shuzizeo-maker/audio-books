@@ -1,6 +1,7 @@
 import * as pdfjs from './vendor/pdfjs/pdf.min.mjs';
 import {pinyin} from './vendor/pinyin/index.mjs';
 import {originalPage} from './story-core.mjs';
+import {buildPackage,parsePackage,prepareLocalRecord} from './book-package.mjs?v=4.1.0';
 import {setupStoryStudio} from './story-studio.mjs';
 import {TeacherAPI} from './byok-client.mjs';
 import {setManualZhuyin,validZhuyin} from './zhuyin-edit.mjs';
@@ -39,6 +40,12 @@ function getDB(){
 async function idb(op,store,record){
  const db=await getDB();return new Promise((resolve,reject)=>{const tx=db.transaction(store,op==='get'||op==='getAll'?'readonly':'readwrite');const s=tx.objectStore(store);const q=op==='getAll'?s.getAll():op==='get'?s.get(record):op==='put'?s.put(record):s.delete(record);
  let value;q.onsuccess=()=>{value=q.result};q.onerror=()=>reject(q.error);tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('儲存被中斷'));});
+}
+async function savePackageRecord(data){
+ const db=await getDB();
+ return new Promise((resolve,reject)=>{const tx=db.transaction(['books','edits'],'readwrite');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||Error('套件儲存失敗。'));tx.onabort=()=>reject(tx.error||Error('套件儲存已中斷。'));
+ try{tx.objectStore('books').add(data.book);const edits=tx.objectStore('edits');for(const record of data.edits)edits.add(record);}catch(e){try{tx.abort()}catch{}reject(e);}
+ });
 }
 function themeFor(title){let h=0;for(const c of Array.from(title))h=(h*31+c.codePointAt(0))>>>0;return Object.keys(themes)[h%Object.keys(themes).length]}
 function msg(id,text,kind=''){const e=$(id);if(!e)return;e.textContent=text??'';e.dataset.kind=kind}
@@ -95,6 +102,35 @@ $('dropzone').addEventListener('drop',e=>chooseFile(e.dataTransfer.files[0]));
 $('uploadForm').addEventListener('submit',async e=>{e.preventDefault();if(!uploadFile){msg('uploadStatus','請先選擇一份 PDF。','warn');return}const title=$('uploadTitle').value.trim()||uploadFile.name.replace(/\.pdf$/i,'');const save=$('saveLocal').checked;
  const record={id:(crypto.randomUUID?.()||'book-'+Date.now()+'-'+Math.random().toString(36).slice(2)),title,category:$('uploadCategory').value,theme:$('uploadTheme').value==='auto'?themeFor(title):$('uploadTheme').value,kind:save?'local':'temp',blob:uploadFile,fileName:uploadFile.name,added:Date.now(),saveRequested:save};
  closeDialog('uploadDialog');await openBook(record);
+});
+let packageInput=null,packageEpoch=0,packageBusy=false;
+function refreshPackageSave(){ $('packageSave').disabled=packageBusy||!packageInput||!$('packageRights').checked; }
+$('importPackage').addEventListener('click',()=>{if(packageBusy)return;packageEpoch++;packageInput=null;$('packageFile').value='';$('packageRights').checked=false;$('packageTrust').checked=false;msg('packagePreview','選取本站匯出的繪本套件。');msg('packageStatus','');refreshPackageSave();showDialog('packageDialog')});
+$('packageRights').addEventListener('change',refreshPackageSave);
+$('packageDialog').addEventListener('close',()=>{packageEpoch++;packageInput=null;refreshPackageSave()});
+$('packageFile').addEventListener('change',async e=>{
+ const epoch=++packageEpoch,file=e.target.files?.[0];packageInput=null;$('packageRights').checked=false;$('packageTrust').checked=false;refreshPackageSave();msg('packageStatus','');
+ if(!file){msg('packagePreview','請選取繪本套件。');return;}
+ msg('packagePreview','正在核對 PDF 與朗讀稿…');
+ try{const parsed=await parsePackage(file);if(epoch!==packageEpoch||!$('packageDialog').open)return;packageInput=parsed;const n=parsed.transcript.pages.length,approved=parsed.transcript.pages.filter(p=>p.reviewed).length;
+ msg('packagePreview',parsed.title+'｜'+parsed.category+'｜'+n+' 頁｜原核對標記 '+approved+' / '+n+' 頁。PDF 與朗讀稿雜湊值吻合。');refreshPackageSave();
+ }catch(e){if(epoch===packageEpoch){msg('packagePreview',e.message||'無法讀取繪本套件。','warn');refreshPackageSave()}}
+});
+$('packageSave').addEventListener('click',async()=>{
+ const parsed=packageInput,epoch=packageEpoch,trust=$('packageTrust').checked;if(!parsed||packageBusy||!$('packageRights').checked)return;
+ packageBusy=true;$('packageFile').disabled=true;$('packageRights').disabled=true;$('packageTrust').disabled=true;refreshPackageSave();msg('packageStatus','正在檢查實際 PDF 頁數及封面…');
+ let task;try{
+  task=pdfjs.getDocument({...PDF_OPTIONS,data:new Uint8Array(await parsed.pdf.arrayBuffer())});
+  task.onPassword=()=>{task.destroy().catch(()=>{})};
+  const doc=await task.promise;if(epoch!==packageEpoch||!$('packageDialog').open)return;
+  if(doc.numPages!==parsed.transcript.pages.length)throw Error('朗讀稿頁數與實際 PDF 頁數不相符。');
+  const cover=await makeCover(doc);if(epoch!==packageEpoch||!$('packageDialog').open)return;
+  const data=prepareLocalRecord(parsed,{actualPages:doc.numPages,id:crypto.randomUUID(),cover,trustReviewed:trust});
+  await savePackageRecord(data);
+  await loadLocal();filterKind='local';document.querySelectorAll('#shelfTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='local')));
+  $('bookSearch').value='';$('categoryFilter').value='';renderShelf();closeDialog('packageDialog');gotoCatalog();msg('catalogNotice','已加入本機書架：'+data.book.title+'。'+(trust?'已採用原有核對標記；未核對頁仍需確認。':'朗讀稿已保存為待核對草稿。'));
+ }catch(e){if(epoch===packageEpoch)msg('packageStatus',e.message||'套件匯入失敗，原有書架不受影響。','warn');}
+ finally{if(task)try{await task.destroy()}catch{}packageBusy=false;$('packageFile').disabled=false;$('packageRights').disabled=false;$('packageTrust').disabled=false;refreshPackageSave();}
 });
 for(const id of ['navGuide','guideBanner','footerAbout'])$(id).addEventListener('click',()=>showDialog('guideDialog'));
 
@@ -370,14 +406,29 @@ async function importTranscriptData(parsed,confirmReview=(msg)=>window.confirm(m
   }
   if(pdf===doc&&gate.book===id){storyRange=range;updateControls();if(book.kind!=='temp')await idb('put','edits',{id:editKey('story-range'),storyStart:range.start,storyEnd:range.end});displayRecord(pageTexts.get(gate.page));msg('ocrStatus','已匯入 '+imported+' 頁，保留已核對 '+skipped+' 頁；'+(approveReviewed?'已核對標記頁可朗讀，其餘待核對。':'尚待核對。'));}
 }
-$('exportTranscript').addEventListener('click',async()=>{
- if(!pdf||batchBusy)return;const doc=pdf,id=gate.book;try{const sha=await pdfHash(doc),pages=[];
+async function collectTranscript(doc,record,id){
+ const snapshot=new Map(pageTexts),range={...storyRange};const sha=await pdfHash(doc),pages=[];
  for(let n=1;n<=doc.numPages;n++){
-  let r=pageTexts.get(n);if(!r&&book?.kind!=='temp')try{const e=await idb('get','edits',editKey(n));if(e)r={text:e.text,manual:e.approved!==false,review:e.approved===false}}catch{}
-  if(!r)r=originalPage(book,n);if(pdf!==doc||gate.book!==id)return;pages.push({page:n,text:r?.text||'',reviewed:r?.manual===true&&!r.review});
+  if(pdf!==doc||gate.book!==id)throw Error('繪本已切換，請重新匯出。');
+  let r=snapshot.get(n);if(!r&&record.kind!=='temp')try{const e=await idb('get','edits',editKey(n));if(e)r={text:e.text,manual:e.approved!==false,review:e.approved===false}}catch{}
+  if(!r)r=originalPage(record,n);if(pdf!==doc||gate.book!==id)throw Error('繪本已切換，請重新匯出。');pages.push({page:n,text:r?.text||'',reviewed:r?.manual===true&&!r.review});
  }
- const data={schema:'jialan-transcript-v1',pdfSha256:sha,title:book.title,storyStart:storyRange.start,storyEnd:storyRange.end,pages},blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(book.title||'繪本')+'-朗讀稿.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);msg('ocrStatus','已匯出逐頁朗讀稿（含待核對標記）。');
- }catch(e){msg('ocrStatus','匯出朗讀稿失敗。','warn')}
+ return {schema:'jialan-transcript-v1',pdfSha256:sha,title:record.title,storyStart:range.start,storyEnd:range.end,pages};
+}
+function downloadBookFile(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+$('exportTranscript').addEventListener('click',async()=>{
+ if(!pdf||batchBusy)return;const doc=pdf,id=gate.book,record=book;
+ try{const data=await collectTranscript(doc,record,id);downloadBookFile(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),(record.title||'繪本')+'-朗讀稿.json');msg('ocrStatus','已匯出逐頁朗讀稿（含待核對標記）。');}catch(e){msg('ocrStatus',e.message||'匯出朗讀稿失敗。','warn');}
+});
+$('exportPackage').addEventListener('click',async()=>{
+ if(!pdf||batchBusy)return;const doc=pdf,id=gate.book,record=book;const button=$('exportPackage');button.disabled=true;
+ try{
+  const transcript=await collectTranscript(doc,record,id),pending=transcript.pages.filter(p=>!p.reviewed).length;
+  if(!confirm('匯出「'+record.title+'」的原 PDF 及朗讀稿？'+(pending?'其中 '+pending+' 頁尚未核對，將保留為草稿。':'所有頁面均有核對標記。')+' 請確認具有使用及分享權限。音檔及獨立配音用稿不包含在此套件。'))return;
+  const blob=await buildPackage({pdf:new Blob([await doc.getData()],{type:'application/pdf'}),title:record.title,category:record.category||'未分類',theme:themes[record.theme]?record.theme:'forest',transcript});
+  if(pdf!==doc||gate.book!==id)throw Error('繪本已切換，請重新匯出。');
+  downloadBookFile(blob,(record.title||'繪本').replace(/[<>:"/\\|?*]/g,'_')+'.jialanbook');msg('ocrStatus','已匯出繪本套件：原 PDF、逐頁稿、書名、分類、配色及故事範圍。未上傳資料。');
+ }catch(e){msg('ocrStatus',e.message||'無法匯出繪本套件。','warn');}finally{button.disabled=false;}
 });
 $('ocrLang').addEventListener('change',()=>{msg('ocrStatus','新辨識設定只會在下一次 OCR 使用。')});
 
