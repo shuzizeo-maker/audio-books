@@ -2,6 +2,7 @@ import * as pdfjs from './vendor/pdfjs/pdf.min.mjs';
 import {pinyin} from './vendor/pinyin/index.mjs';
 import {originalPage} from './story-core.mjs';
 import {buildPackage,parsePackage,prepareLocalRecord} from './book-package.mjs?v=4.1.0';
+import {makeOfflineHTML,selectOfflineNarration,packExecutable,offlineChunks} from './offline-book.mjs?v=4.2.0';
 import {setupStoryStudio} from './story-studio.mjs';
 import {TeacherAPI} from './byok-client.mjs';
 import {setManualZhuyin,validZhuyin} from './zhuyin-edit.mjs';
@@ -430,6 +431,55 @@ $('exportPackage').addEventListener('click',async()=>{
   downloadBookFile(blob,(record.title||'繪本').replace(/[<>:"/\\|?*]/g,'_')+'.jialanbook');msg('ocrStatus','已匯出繪本套件：原 PDF、逐頁稿、書名、分類、配色及故事範圍。未上傳資料。');
  }catch(e){msg('ocrStatus',e.message||'無法匯出繪本套件。','warn');}finally{button.disabled=false;}
 });
+let offlineExportBusy=false;
+function offlineAnnotations(raw){
+ const {text,overrides}=prepareAnnotationText(raw);let phoneticText=text,index=0;const chars=Array.from(text);try{const v=simplifyPhonetics(text);if(Array.from(v).length===chars.length)phoneticText=v}catch{}
+ try{return pinyin(phoneticText,{toneType:'num',type:'all',nonZh:'consecutive'}).map(item=>{const count=Array.from(item.origin||'').length,t=chars.slice(index,index+count).join(''),manual=overrides.get(index)||contextZhuyin(chars,index);index+=count;return {t,z:manual||(item.isZh?pinyinToZhuyin(item.pinyin):'')}})}catch{return [{t:stripForSpeech(raw),z:''}]}
+}
+const OFFLINE_LAUNCHER_SHA='dbf185b9a88810d2d865ab7352fb36539ad77b14f5c2769c398b596bc2340d89';
+async function getOfflineLauncher(){
+ const res=await fetch(asset('./assets/offline-launcher-x64.dat?v=4.2.0'),{cache:'force-cache'});if(!res.ok)throw Error('Windows 啟動器載入失敗，HTML 仍可獨立匯出。');
+ const b=await res.blob(),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('');
+ if(sha!==OFFLINE_LAUNCHER_SHA)throw Error('Windows 啟動器完整性核對失敗。');return b;
+}
+async function inlineAudio(track){
+ if(!track?.blob||track.blob.size>50*1024*1024)return '';
+ const known={mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',webm:'audio/webm',flac:'audio/flac'};
+ const typ=/^audio\/(mpeg|mp3|wav|x-wav|wave|mp4|aac|ogg|webm|x-m4a|flac)$/i.test(track.blob.type||'')?track.blob.type.toLowerCase():known[(track.name||'').split('.').pop().toLowerCase()];
+ if(!typ)return '';
+ const blob=track.blob.slice(0,track.blob.size,typ);return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('無法讀取核可配音。'));reader.readAsDataURL(blob);});
+}
+async function exportOffline(kind){
+ if(!pdf||batchBusy||offlineExportBusy)return;const doc=pdf,record=book,id=gate.book;
+ if(doc.numPages>250){msg('ocrStatus','單檔離線繪本最多 250 頁，請拆冊。','warn');return}
+ const whole=kind==='exe'?'Windows x64 EXE（未簽章；解包至暫存目錄後用預設瀏覽器開啟）':'單一離線 HTML';
+ if(!confirm('匯出「'+record.title+'」為'+whole+'？請確認有權使用及分享；已核對文字及配音會由本機內嵌，其餘頁不直接朗讀。未內嵌音檔需本地中文語音。'))return;
+ offlineExportBusy=true;for(const x of ['exportOfflineHTML','exportOfflineEXE'])$(x).disabled=true;
+ try{
+  stopReading(false);const transcript=await collectTranscript(doc,record,id),pages=[];let totalSize=0;
+  const guard=()=>{if(pdf!==doc||gate.book!==id)throw Error('已切換繪本，請重新匯出。')};guard();
+  for(const entry of transcript.pages){
+   guard();msg('ocrStatus','正在準備離線繪本 '+entry.page+' / '+doc.numPages+' 頁…');
+   const p=await doc.getPage(entry.page),base=p.getViewport({scale:1}),vp=p.getViewport({scale:Math.min(2.5,1920/Math.max(base.width,base.height))});
+   const canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
+   await p.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise;const picture=canvas.toDataURL('image/jpeg',.88);canvas.width=canvas.height=1;guard();
+   const c={page:entry.page,raw:entry.text,pdfSha:transcript.pdfSha256,reviewed:entry.reviewed,temp:record.kind==='temp',storageId:(record.kind==='temp'?'temp':record.kind)+':'+record.id+':voice-'+entry.page};
+   const [track,plan]=await Promise.all([readAudio(c,'audio'),readAudio(c,'plan')]);guard();
+   const narr=selectOfflineNarration(c,track,plan),audio=narr.track?await inlineAudio(narr.track):'';guard();
+   const display=stripForSpeech(entry.text);const annotations=narr.state==='ready'?offlineAnnotations(entry.text):[];
+   totalSize+=picture.length+audio.length+display.length+JSON.stringify(annotations).length;if(totalSize>195*1024*1024)throw Error('離線檔案過大，請拆成數冊。');
+   pages.push({page:entry.page,image:picture,text:display,annotations,state:narr.state,chunks:offlineChunks(narr.spoken),audio});
+   await new Promise(r=>setTimeout(r,0));
+  }
+  const html=makeOfflineHTML({title:record.title,theme:themes[record.theme]?record.theme:'forest',storyStart:transcript.storyStart,storyEnd:transcript.storyEnd,pages});
+  const filename=(record.title||'繪本').replace(/[<>:"/\\|?*]/g,'_')+'-離線';
+  const blob=kind==='exe'?await packExecutable(await getOfflineLauncher(),html):new Blob([html],{type:'text/html;charset=utf-8'});guard();
+  downloadBookFile(blob,filename+(kind==='exe'?'.exe':'.html'));
+  const a=pages.filter(p=>p.audio).length,pending=pages.filter(p=>p.state==='pending').length;msg('ocrStatus','已匯出 '+whole+'｜內嵌核可音檔 '+a+' 頁｜待核對 '+pending+' 頁；未上傳繪本。');
+ }catch(e){msg('ocrStatus',e.message||'離線繪本匯出失敗。','warn')}finally{offlineExportBusy=false;for(const x of ['exportOfflineHTML','exportOfflineEXE'])$(x).disabled=false}
+}
+$('exportOfflineHTML').addEventListener('click',()=>exportOffline('html'));
+$('exportOfflineEXE').addEventListener('click',()=>exportOffline('exe'));
 $('ocrLang').addEventListener('change',()=>{msg('ocrStatus','新辨識設定只會在下一次 OCR 使用。')});
 
 // Speech synthesis: run token + cancellation settlement prevents old onend events
