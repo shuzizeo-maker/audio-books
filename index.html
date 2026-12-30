@@ -5,7 +5,7 @@
  <meta name="theme-color" content="#174d43">
  <meta name="description" content="嘉蘭國小有聲繪本網：書目、PDF 原圖閱讀、注音、掃描文字辨識與有聲朗讀。">
  <title>臺東縣金峰鄉嘉蘭國小有聲繪本網</title>
- <link rel="icon" href="school-logo.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="zhuyin-edit.css"><link rel="stylesheet" href="audio-studio.css"><link rel="stylesheet" href="story-studio.css">
+ <link rel="icon" href="school-logo.png"><link rel="stylesheet" href="style.css?v=4.2.2"><link rel="stylesheet" href="zhuyin-edit.css"><link rel="stylesheet" href="audio-studio.css"><link rel="stylesheet" href="story-studio.css">
 </head>
 <body>
 <header id="siteHeader" class="site-header">
@@ -40,6 +40,7 @@
   </div>
   <div class="catalog-caption"><span id="catalogCount" aria-live="polite">載入書目…</span><button class="text-button" type="button" id="manageCatalog">教師館藏管理</button></div>
   <div id="bookGrid" class="book-grid" aria-label="繪本書目"></div>
+  <p class="copyright-notice"><strong>© 尊重著作權</strong>請依著作權法規定使用本網站，請勿上傳或分享未經授權的書籍檔案、掃描檔或圖片。市售繪本的掃描檔請勿放入共用館藏。</p>
   <div id="catalogNotice" class="small-notice" role="status"></div>
  </section>
  <section class="teacher-banner"><div class="teacher-mark">✎</div><div><h2>老師的閱讀小幫手</h2><p>老師可上傳 PDF，再匯入知心或 Gemini 製作的逐頁朗讀稿。掃描 OCR 草稿須核對才朗讀；資料預設存在本機。校內共用館藏由管理者維護。</p></div><button type="button" id="guideBanner" class="button secondary">查看教師使用說明</button></section>
@@ -80,15 +81,18 @@
   <div class="keyboard-tip">鍵盤 ← → 翻頁 · 空白鍵朗讀／停止 · Esc 離開全螢幕　｜　手機左右滑動翻頁</div>
  </div>
 </section>
-<footer id="siteFooter" class="site-footer"><div class="footer-brand"><img src="school-logo.png" alt="" width="32" height="32"><div><strong>臺東縣金峰鄉嘉蘭國小有聲繪本網</strong><span>陪孩子一起聽、看、讀。</span></div></div><div class="footer-right"><button id="footerAbout" class="text-button" type="button">版權・教師使用說明</button><span>v4.2.1 ｜ 原創：萬城多學與 AI 協作 ｜ CC BY-NC-SA 4.0</span></div></footer>
+<footer id="siteFooter" class="site-footer"><div class="footer-brand"><img src="school-logo.png" alt="" width="32" height="32"><div><strong>臺東縣金峰鄉嘉蘭國小有聲繪本網</strong><span>陪孩子一起聽、看、讀。</span><span>請尊重著作權，勿上傳或散布未經授權的書籍檔案與圖片。</span></div></div><div class="footer-right"><button id="footerAbout" class="text-button" type="button">版權・教師使用說明</button><span>v4.2.2 ｜ 原創：萬城多學與 AI 協作 ｜ CC BY-NC-SA 4.0</span></div></footer>
 <dialog id="uploadDialog" class="modal"><form id="uploadForm" class="modal-form"><div class="modal-header"><div><div class="eyebrow">ADD A BOOK</div><h2>加入 PDF 繪本</h2><p>選擇文字型 PDF 或掃描型 PDF。</p></div><button type="button" class="close-btn" data-close="uploadDialog" aria-label="關閉上傳視窗">×</button></div>
  <label class="dropzone" id="dropzone" for="pdfFile"><span class="upload-icon">⇧</span><strong id="fileLabel">點選或拖曳 PDF 到這裡</strong><span>檔案不會傳到本網站的伺服器</span><input type="file" id="pdfFile" accept="application/pdf,.pdf"></label>
  <label for="uploadTitle">書名（選填）</label><input id="uploadTitle" type="text" maxlength="150" placeholder="預設採用檔名">
  <div class="form-row"><div><label for="uploadCategory">分類</label><select id="uploadCategory"><option>未分類</option><option>自然生態</option><option>生活教育</option><option>情緒與品格</option><option>文化故事</option><option>英語閱讀</option><option>其他</option></select></div><div><label for="uploadTheme">書本主題色</label><select id="uploadTheme"><option value="auto">依書名自動配色</option><option value="forest">森林綠</option><option value="ocean">海洋藍</option><option value="sunny">暖陽橘</option><option value="night">星空紫</option><option value="school">花漾粉</option></select></div></div>
  <label class="check-input"><input type="checkbox" id="saveLocal"> 同時加入這台裝置的本機書架（可在日後重開）</label>
- <p class="modal-note">掃描檔首次文字辨識可能需要幾秒至數十秒；辨識結果可修正。輸入檔由你自行確認使用權限。</p><div id="uploadStatus" role="status" class="upload-status"></div><button type="submit" class="button primary full" id="uploadSubmit">開啟繪本</button>
+ <p class="copyright-notice"><strong>© 著作權提醒</strong>請上傳自己創作、已取得授權，或依法可以使用的檔案，請勿上傳來源不合法的書籍檔案或圖片。</p>
+ <label class="check-input"><input type="checkbox" id="uploadRights" required> 我確認這份檔案的使用符合著作權法規定。</label>
+ <p class="modal-note">掃描檔首次文字辨識可能需要幾秒至數十秒；辨識結果可修正。</p><div id="uploadStatus" role="status" class="upload-status"></div><button type="submit" class="button primary full" id="uploadSubmit">開啟繪本</button>
 </form></dialog>
 <dialog id="packageDialog" class="modal"><div class="modal-header"><div><div class="eyebrow">BOOK PACKAGE</div><h2>匯入繪本套件</h2><p>一次匯入 PDF、逐頁稿、書名、分類和配色。</p></div><button type="button" class="close-btn" data-close="packageDialog" aria-label="關閉套件匯入">×</button></div><div class="guide-content">
+ <p class="copyright-notice"><strong>© 著作權提醒</strong>請勿匯入或轉傳未經授權的繪本套件。</p>
  <label for="packageFile">選擇 .jialanbook 檔案</label><input id="packageFile" type="file" accept=".jialanbook,application/octet-stream">
  <div id="packagePreview" class="small-notice" role="status" aria-live="polite">選取本站匯出的繪本套件。</div>
  <p>檔案只在此瀏覽器處理、儲存，不會上傳至網站或 AI。封面由原 PDF 第一頁產生。套件不含配音音檔、獨立配音用稿或 API 金鑰。</p>
@@ -101,9 +105,9 @@
  <h3>3. 低年級注音</h3><p>「注音」開關顯示自動注音，PDF 內原有注音不會被移除。老師請確認辨識、破音字與臺灣讀法，可點選「ㄅ 校正多音字」，逐字選擇或輸入注音，再核對並儲存本頁。原漢字不變，注音不會被當成文字朗讀；裝置語音的破音字讀法可能仍不同。語音由裝置與瀏覽器提供，建議 Edge／Chrome 搭配繁體中文語音。網路語音可能由作業系統服務處理文字。</p>
  <h3>4. 本機與學校共用館藏</h3><p>上傳後可選擇存到本機書架，只保存在本瀏覽器裝置。共用書目需由管理者將有權分享的 PDF 放入 GitHub 的 books 資料夾，並更新 books/catalog.json；靜態 GitHub Pages 不會代替老師上傳或公開 PDF。</p>
  <h3>5. 原始著作及授權</h3><p>原創：萬城多學與 AI 協作。原網站標示 CC BY-NC-SA 4.0，保留原創標示及使用條款。第三方開放元件授權見 vendor/NOTICE.txt。繪本著作權屬其權利人，請尊重校內使用及公開分享權限。示範繪本為原創功能示範，非正式館藏。</p>
- <h3>更新紀錄 v4.2.1</h3><p>共用館藏的每本繪本都有自己的網址（開書後複製網址列即可），並可和「班級閱讀成果牆」連接：老師在成果牆直接挑選館藏，學生聽完繪本按「讀完了，回去寫心得」返回。</p><h3>更新紀錄 v4.2.0</h3><p>新增離線單檔閱讀：在教師文字辨識／校正區下載 HTML（推薦）或 Windows x64 EXE。HTML 可雙擊在瀏覽器閱讀，原始頁面轉為高畫質圖像，含已核對文字、注音及符合目前文字稿的核可音檔。未核對頁不朗讀。未內嵌音檔時，需裝置已安裝本地中文語音。EXE 同樣以預設瀏覽器播放，會解包 HTML 至 Windows 暫存目錄；未簽章的執行檔可能被組織安全政策阻擋，請使用 HTML，不需停用安全防護。</p><p>新增繪本套件：教師在閱讀器匯出一個 .jialanbook 檔案，其他有合法使用權的教師可從故事書架匯入，便能保留書目分類、配色、原 PDF、逐頁稿與故事範圍。套件完全在本機處理；不含音檔或金鑰，不代表取得公開分享授權。</p><p>新增 AI 原創繪本工坊：主題、逐頁故事與插畫，教師逐頁核對；可匯入外部 AI 的故事 JSON 與圖片，或經安全驗證使用自備 Gemini API。原創書可下載配對 PDF 與朗讀 JSON，也可加入本機書架。不自動生成、扣額度或公開資料。</p><p>完整重建專業書目、全螢幕閱讀、掃描 OCR、本機書架、每書配色、低年級注音與朗讀控制。新增 AI 逐頁朗讀稿匯入及故事起訖頁，封面預設只讀書名。新增自備 API 智慧辨識、逐字校正注音、獨立朗讀用文字及逐頁核可音檔。AI 配音須使用教師自己的金鑰並試聽核可。</p></div></dialog>
+ <h3>更新紀錄 v4.2.2</h3><p>新增著作權提醒；上傳 PDF 與建立共用館藏前，需先勾選確認。</p><h3>更新紀錄 v4.2.1</h3><p>共用館藏的每本繪本都有自己的網址（開書後複製網址列即可），並可和「班級閱讀成果牆」連接：老師在成果牆直接挑選館藏，學生聽完繪本按「讀完了，回去寫心得」返回。</p><h3>更新紀錄 v4.2.0</h3><p>新增離線單檔閱讀：在教師文字辨識／校正區下載 HTML（推薦）或 Windows x64 EXE。HTML 可雙擊在瀏覽器閱讀，原始頁面轉為高畫質圖像，含已核對文字、注音及符合目前文字稿的核可音檔。未核對頁不朗讀。未內嵌音檔時，需裝置已安裝本地中文語音。EXE 同樣以預設瀏覽器播放，會解包 HTML 至 Windows 暫存目錄；未簽章的執行檔可能被組織安全政策阻擋，請使用 HTML，不需停用安全防護。</p><p>新增繪本套件：教師在閱讀器匯出一個 .jialanbook 檔案，其他有合法使用權的教師可從故事書架匯入，便能保留書目分類、配色、原 PDF、逐頁稿與故事範圍。套件完全在本機處理；不含音檔或金鑰，不代表取得公開分享授權。</p><p>新增 AI 原創繪本工坊：主題、逐頁故事與插畫，教師逐頁核對；可匯入外部 AI 的故事 JSON 與圖片，或經安全驗證使用自備 Gemini API。原創書可下載配對 PDF 與朗讀 JSON，也可加入本機書架。不自動生成、扣額度或公開資料。</p><p>完整重建專業書目、全螢幕閱讀、掃描 OCR、本機書架、每書配色、低年級注音與朗讀控制。新增 AI 逐頁朗讀稿匯入及故事起訖頁，封面預設只讀書名。新增自備 API 智慧辨識、逐字校正注音、獨立朗讀用文字及逐頁核可音檔。AI 配音須使用教師自己的金鑰並試聽核可。</p></div></dialog>
 <dialog id="catalogDialog" class="modal"><div class="modal-header"><div><div class="eyebrow">CATALOG MANAGEMENT</div><h2>教師館藏管理</h2><p>建立共用書目資料，不直接更動 GitHub。</p></div><button type="button" class="close-btn" data-close="catalogDialog" aria-label="關閉館藏管理">×</button></div><div class="guide-content"><p>將有合法分享權限的 PDF 放入 <code>books/</code>，再下方輸入資料，產生完整新的 <code>catalog.json</code> 檔案，可下載或複製。</p>
- <form id="catalogForm"><label for="catalogTit">書名</label><input id="catalogTit" required maxlength="150" type="text"><label for="catalogPath">PDF 檔案名稱（如 小種子.pdf）</label><input id="catalogPath" required type="text" placeholder="小種子.pdf"><label for="catalogCover">封面圖片（選填，放在 books/，如 小種子.jpg）</label><input id="catalogCover" type="text" placeholder="小種子.jpg"><div class="form-row"><div><label for="catalogCat">分類</label><input id="catalogCat" type="text" maxlength="40" value="未分類"></div><div><label for="catalogTheme">主題色</label><select id="catalogTheme"><option value="forest">森林綠</option><option value="ocean">海洋藍</option><option value="sunny">暖陽橘</option><option value="night">星空紫</option><option value="school">花漾粉</option></select></div></div><button type="submit" class="button primary full">新增到編輯清單</button></form>
+ <p class="copyright-notice"><strong>© 公開前請確認著作權</strong>放進共用館藏的檔案，任何人都能在網路上閱讀和下載。請只放自己創作，或已取得公開分享授權的繪本；學生作品請先取得學生和家長同意。請勿上傳市售繪本的掃描檔。</p><form id="catalogForm"><label for="catalogTit">書名</label><input id="catalogTit" required maxlength="150" type="text"><label for="catalogPath">PDF 檔案名稱（如 小種子.pdf）</label><input id="catalogPath" required type="text" placeholder="小種子.pdf"><label for="catalogCover">封面圖片（選填，放在 books/，如 小種子.jpg）</label><input id="catalogCover" type="text" placeholder="小種子.jpg"><div class="form-row"><div><label for="catalogCat">分類</label><input id="catalogCat" type="text" maxlength="40" value="未分類"></div><div><label for="catalogTheme">主題色</label><select id="catalogTheme"><option value="forest">森林綠</option><option value="ocean">海洋藍</option><option value="sunny">暖陽橘</option><option value="night">星空紫</option><option value="school">花漾粉</option></select></div></div><label class="check-input"><input type="checkbox" id="catalogRights" required> 我確認這本繪本是自己的創作，或已取得公開分享的授權。</label><button type="submit" class="button primary full">新增到編輯清單</button></form>
  <p id="catalogEditStatus" role="status"></p><textarea id="catalogOutput" rows="9" aria-label="館藏 JSON" spellcheck="false" readonly></textarea><div class="edit-actions"><button class="button secondary" type="button" id="copyCatalog">複製 JSON</button><button class="button primary" type="button" id="downloadCatalog">下載 catalog.json</button></div></div></dialog>
 <noscript><div class="no-script">請啟用 JavaScript，才能載入 PDF 與朗讀功能。</div></noscript>
 <dialog id="byokDialog" class="modal"><div class="modal-header"><h2>自備 API・多模態辨識</h2><button type="button" id="closeByok" class="close-btn" aria-label="關閉">×</button></div><div class="guide-content">
@@ -126,7 +130,7 @@
 <textarea id="roleScript" rows="5" spellcheck="false"></textarea><small>例：旁白｜銀行。｜銀航。　只需在語音讀錯時填同音替代；原文仍顯示「銀行」。請老師先試聽，確認讀對。角色可用旁白、男生、女生、男童、女童、爺爺、奶奶。每段原文依原順序、標點完整保留，第三欄可空白。裝置朗讀用目前選擇的語音，不保證兒童／長者聲線。</small>
 <div class="edit-actions"><button type="button" class="button secondary small" id="previewSpoken">試聽朗讀用文字</button><button type="button" class="button primary small" id="saveSpoken">核對並儲存朗讀稿</button><button type="button" class="button subtle small" id="clearSpoken">恢復原文朗讀</button></div></div></details>
 <details open><summary>② 匯入本頁配音檔（免費播放）</summary><div class="audio-section">
-<label for="audioUpload">本頁音檔（MP3、WAV、M4A 等，最大 50 MB）</label><input type="file" id="audioUpload" accept=".mp3,.wav,.m4a,.aac,.ogg,.oga,.flac,.webm,audio/*">
+<p class="copyright-notice"><strong>© 著作權提醒</strong>請使用自己錄製或已取得授權的音檔。</p><label for="audioUpload">本頁音檔（MP3、WAV、M4A 等，最大 50 MB）</label><input type="file" id="audioUpload" accept=".mp3,.wav,.m4a,.aac,.ogg,.oga,.flac,.webm,audio/*">
 <audio id="audioPreview" controls preload="metadata"></audio>
 <label class="audio-check"><input type="checkbox" id="audioApproval"> 我已試聽，確定配音與本頁原文、校正讀音一致，且有權使用音檔。</label>
 <div class="edit-actions"><button class="button primary small" type="button" id="approveAudio" disabled>核可並儲存音檔</button><button class="button secondary small" type="button" id="downloadAudio">下載目前音檔</button><button class="button subtle small" type="button" id="removeAudio">移除已儲存音檔</button></div>
@@ -168,6 +172,7 @@
   <div class="form-row"><div><label for="studioBookTitle">書名</label><input id="studioBookTitle" maxlength="100"></div><div><label for="studioBookStyle">整本插畫風格</label><input id="studioBookStyle" maxlength="100"></div></div>
   <label for="studioCharacters">角色固定設定（外貌、服裝、顏色等）</label><textarea id="studioCharacters" rows="2" maxlength="1200"></textarea>
   <div id="studioPageTabs" class="story-page-tabs" role="group" aria-label="選擇繪本頁"></div>
+  <p class="copyright-notice"><strong>© 著作權提醒</strong>請使用自己創作、AI 生成或已取得授權的插畫，請勿使用未經授權的圖片或知名角色。</p>
   <div class="story-page-grid"><div><div id="studioPreview" class="story-preview">本頁尚無插畫</div><div class="story-flex"><label for="studioImageFile" class="button secondary small">選擇本頁插畫</label><input id="studioImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden><button id="studioCopyImage" type="button" class="button secondary small">複製本頁生圖提示詞</button></div>
    <label class="story-review"><input id="studioUseReference" type="checkbox"> AI 生圖時以已核對封面為角色參考（將傳送該圖）</label><button type="button" id="studioGenerateImage" class="button primary small">生成本頁插畫（1 次 API 請求）</button></div>
    <div><label for="studioPageText">本頁朗讀正文（封面＝書名）</label><textarea id="studioPageText" maxlength="350" rows="5"></textarea><label for="studioPagePrompt">本頁插畫描述</label><textarea id="studioPagePrompt" maxlength="1200" rows="5"></textarea><label class="story-review"><input id="studioApprove" type="checkbox"> 我已核對這頁文字、插畫與適齡內容。</label><small>完成後可在閱讀器調整注音、破音字、配音音色與獨立朗讀稿。</small></div>
@@ -177,5 +182,5 @@
  <div class="story-footer"><p id="studioStatus" aria-live="polite" role="status">可先載入免費示範，試跑創作流程。</p><div class="story-flex"><button id="studioDownloadDraft" class="button secondary small" type="button" disabled>下載故事 JSON</button><button id="studioMakePDF" class="button secondary small" type="button" disabled>下載 PDF</button><button id="studioMakeTranscript" class="button secondary small" type="button" disabled>下載配對朗讀 JSON</button><button id="studioRead" class="button primary" type="button" disabled>加入本機書架並閱讀</button></div></div>
 </dialog>
 
-<script type="module" src="app.mjs?v=4.2.1"></script>
+<script type="module" src="app.mjs?v=4.2.2"></script>
 </body></html>

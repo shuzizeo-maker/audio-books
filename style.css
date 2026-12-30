@@ -42,3 +42,4 @@ body.reader-mode{background:#f4f5ec}.reader-top{display:flex;align-items:center;
  .reader-view:fullscreen .text-panel,.reader-view.presentation .text-panel{flex:0 1 24%;max-height:24%}
 }
 .reader-view.picture-only .reader-workspace{grid-template-columns:1fr}
+.copyright-notice{margin:14px 0;padding:10px 14px;background:#fff6da;border:1px solid #ecd48a;border-left:5px solid #d99a00;border-radius:10px;color:#4a3700;font-size:.92rem;line-height:1.65}.copyright-notice strong{display:block}
